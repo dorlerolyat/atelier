@@ -44,7 +44,7 @@ function stripMarkdownSyntax(raw: string): { cleanText: string; isBold: boolean;
 
 /**
  * Parses a Markdown or plain text document into a single continuous vertical document workspace page.
- * Creates EXACTLY ONE unified text frame per paper page card (combining headings, paragraphs, and lists).
+ * Creates EXACTLY ONE unified text frame per paper page card, safely paginated to prevent card overflow.
  */
 export function parseMarkdownToDocumentPage(
   content: string,
@@ -59,22 +59,22 @@ export function parseMarkdownToDocumentPage(
 
   const pageContentBlocks: Map<number, string[]> = new Map();
   let pageIndex = 0;
-  let currentY = 80;
-  const contentWidth = pageWidth - 140;
+  let currentYOnPage = 0;
+  const contentWidth = pageWidth - 140; // 670px
   const marginX = 70;
+  const maxPageContentHeight = 840; // Max vertical content height per page card (leaving 160px bottom margin)
 
   function appendTextToPage(text: string, neededHeight: number) {
-    const pageBottom = pageIndex * (singlePageHeight + pageGap) + singlePageHeight - 80;
-    if (currentY + neededHeight > pageBottom) {
+    if (currentYOnPage > 0 && currentYOnPage + neededHeight > maxPageContentHeight) {
       pageIndex++;
-      currentY = pageIndex * (singlePageHeight + pageGap) + 80;
+      currentYOnPage = 0;
     }
 
     if (!pageContentBlocks.has(pageIndex)) {
       pageContentBlocks.set(pageIndex, []);
     }
     pageContentBlocks.get(pageIndex)!.push(text);
-    currentY += neededHeight;
+    currentYOnPage += neededHeight;
   }
 
   for (const token of tokens) {
@@ -83,7 +83,7 @@ export function parseMarkdownToDocumentPage(
       if (!cleanText) continue;
 
       const fontSize = token.depth === 1 ? 32 : token.depth === 2 ? 24 : 20;
-      const charsPerLine = Math.max(30, Math.floor(contentWidth / (fontSize * 0.55)));
+      const charsPerLine = Math.max(30, Math.floor(contentWidth / (fontSize * 0.58)));
       const linesCount = Math.max(1, Math.ceil(cleanText.length / charsPerLine));
       const h = Math.ceil(linesCount * fontSize * 1.3) + 20;
 
@@ -94,7 +94,7 @@ export function parseMarkdownToDocumentPage(
       if (!cleanText) continue;
 
       const fontSize = 18;
-      const charsPerLine = Math.max(35, Math.floor(contentWidth / (fontSize * 0.52)));
+      const charsPerLine = Math.max(30, Math.floor(contentWidth / (fontSize * 0.58)));
       const linesCount = Math.max(1, Math.ceil(cleanText.length / charsPerLine));
       const h = Math.ceil(linesCount * fontSize * 1.45) + 16;
 
@@ -106,7 +106,7 @@ export function parseMarkdownToDocumentPage(
 
         const fontSize = 18;
         const fullText = `• ${cleanText}`;
-        const charsPerLine = Math.max(35, Math.floor((contentWidth - 20) / (fontSize * 0.52)));
+        const charsPerLine = Math.max(30, Math.floor((contentWidth - 20) / (fontSize * 0.58)));
         const linesCount = Math.max(1, Math.ceil(fullText.length / charsPerLine));
         const h = Math.ceil(linesCount * fontSize * 1.4) + 10;
 
@@ -131,7 +131,7 @@ export function parseMarkdownToDocumentPage(
       x: marginX,
       y: topY,
       w: contentWidth,
-      h: singlePageHeight - 160,
+      h: maxPageContentHeight,
       rotation: 0,
       opacity: 1,
       locked: false,
@@ -168,7 +168,7 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
 
 /**
  * Parses a Word .docx document into a single continuous vertical document workspace page.
- * Creates EXACTLY ONE unified text frame per paper page card.
+ * Creates EXACTLY ONE unified text frame per paper page card, safely paginated to prevent card overflow.
  */
 export async function parseDocxToDocumentPage(
   arrayBuffer: ArrayBuffer,
@@ -187,22 +187,22 @@ export async function parseDocxToDocumentPage(
 
   const pageContentBlocks: Map<number, string[]> = new Map();
   let pageIndex = 0;
-  let currentY = 80;
-  const contentWidth = pageWidth - 140;
+  let currentYOnPage = 0;
+  const contentWidth = pageWidth - 140; // 670px
   const marginX = 70;
+  const maxPageContentHeight = 840; // Max vertical content height per page card (leaving 160px bottom margin)
 
   function appendTextToPage(text: string, neededHeight: number) {
-    const pageBottom = pageIndex * (singlePageHeight + pageGap) + singlePageHeight - 80;
-    if (currentY + neededHeight > pageBottom) {
+    if (currentYOnPage > 0 && currentYOnPage + neededHeight > maxPageContentHeight) {
       pageIndex++;
-      currentY = pageIndex * (singlePageHeight + pageGap) + 80;
+      currentYOnPage = 0;
     }
 
     if (!pageContentBlocks.has(pageIndex)) {
       pageContentBlocks.set(pageIndex, []);
     }
     pageContentBlocks.get(pageIndex)!.push(text);
-    currentY += neededHeight;
+    currentYOnPage += neededHeight;
   }
 
   const nodes = Array.from(doc.body.childNodes);
@@ -215,7 +215,7 @@ export async function parseDocxToDocumentPage(
 
     if (tagName === 'h1' || tagName === 'h2' || tagName === 'h3') {
       const fontSize = tagName === 'h1' ? 32 : tagName === 'h2' ? 24 : 20;
-      const charsPerLine = Math.max(30, Math.floor(contentWidth / (fontSize * 0.55)));
+      const charsPerLine = Math.max(30, Math.floor(contentWidth / (fontSize * 0.58)));
       const linesCount = Math.max(1, Math.ceil(text.length / charsPerLine));
       const h = Math.ceil(linesCount * fontSize * 1.3) + 20;
 
@@ -223,7 +223,7 @@ export async function parseDocxToDocumentPage(
       appendTextToPage(formattedHeading, h);
     } else if (tagName === 'p') {
       const fontSize = 18;
-      const charsPerLine = Math.max(35, Math.floor(contentWidth / (fontSize * 0.52)));
+      const charsPerLine = Math.max(30, Math.floor(contentWidth / (fontSize * 0.58)));
       const linesCount = Math.max(1, Math.ceil(text.length / charsPerLine));
       const h = Math.ceil(linesCount * fontSize * 1.45) + 16;
 
@@ -233,7 +233,7 @@ export async function parseDocxToDocumentPage(
       for (const li of lis) {
         const liText = `• ${li.textContent?.trim() || ''}`;
         const fontSize = 18;
-        const charsPerLine = Math.max(35, Math.floor((contentWidth - 20) / (fontSize * 0.52)));
+        const charsPerLine = Math.max(30, Math.floor((contentWidth - 20) / (fontSize * 0.58)));
         const linesCount = Math.max(1, Math.ceil(liText.length / charsPerLine));
         const h = Math.ceil(linesCount * fontSize * 1.4) + 10;
 
@@ -258,7 +258,7 @@ export async function parseDocxToDocumentPage(
       x: marginX,
       y: topY,
       w: contentWidth,
-      h: singlePageHeight - 160,
+      h: maxPageContentHeight,
       rotation: 0,
       opacity: 1,
       locked: false,

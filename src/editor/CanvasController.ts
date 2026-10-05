@@ -211,6 +211,21 @@ export class CanvasController {
           applyElement(existing, el);
         }
       }
+
+      if (isDocWorkspace && el.type === 'text') {
+        const targetObj = this.objects.get(el.id);
+        if (targetObj) {
+          targetObj.clipPath = new Rect({
+            left: 0,
+            top: 0,
+            width: el.w + 40,
+            height: singlePageHeight - 200,
+            originX: 'center',
+            originY: 'center',
+          });
+        }
+      }
+
       this.applied.set(el.id, el);
     }
 
