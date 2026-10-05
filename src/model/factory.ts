@@ -1,4 +1,14 @@
-import { DOC_VERSION, toPx, type Doc, type Element, type ShapeElement, type ShapeKind, type TextElement } from './doc';
+import {
+  DOC_VERSION,
+  toPx,
+  type Doc,
+  type Element,
+  type ImageElement,
+  type ShapeElement,
+  type ShapeKind,
+  type SvgElement,
+  type TextElement,
+} from './doc';
 import type { SizePreset } from './presets';
 
 /** Random id. Uses crypto.randomUUID when available (secure contexts), else a fallback. */
@@ -82,6 +92,69 @@ export function createText(doc: Doc, preset: TextPreset): TextElement {
     align: 'center',
     lineHeight: 1.2,
     letterSpacing: 0,
+  };
+}
+
+export function createImage(
+  doc: Doc,
+  src: string,
+  naturalWidth = 400,
+  naturalHeight = 400,
+  name = 'Uploaded Image',
+): ImageElement {
+  const maxDim = Math.round(Math.min(doc.width, doc.height) * 0.5);
+  const aspect = naturalWidth / naturalHeight;
+  let w = maxDim;
+  let h = maxDim;
+  if (aspect > 1) {
+    h = Math.round(maxDim / aspect);
+  } else {
+    w = Math.round(maxDim * aspect);
+  }
+
+  return {
+    id: newId(),
+    type: 'image',
+    name,
+    src,
+    x: Math.round((doc.width - w) / 2),
+    y: Math.round((doc.height - h) / 2),
+    w,
+    h,
+    rotation: 0,
+    opacity: 1,
+    locked: false,
+    hidden: false,
+    filters: {
+      brightness: 0,
+      contrast: 0,
+      saturation: 0,
+      blur: 0,
+    },
+    flipX: false,
+    flipY: false,
+    cornerRadius: 0,
+  };
+}
+
+export function createSvg(doc: Doc, svgString: string, name = 'Vector Icon', color = '#8b5cf6'): SvgElement {
+  const size = Math.round(Math.min(doc.width, doc.height) * 0.25);
+  return {
+    id: newId(),
+    type: 'svg',
+    name,
+    svgString,
+    x: Math.round((doc.width - size) / 2),
+    y: Math.round((doc.height - size) / 2),
+    w: size,
+    h: size,
+    rotation: 0,
+    opacity: 1,
+    locked: false,
+    hidden: false,
+    fill: color,
+    stroke: null,
+    strokeWidth: 0,
   };
 }
 

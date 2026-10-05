@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { controllerRef } from '@/editor/CanvasController';
 import { activePage, useEditor } from '@/editor/store';
 import { TextToolbar } from './TextToolbar';
+import { ShapeToolbar } from './ShapeToolbar';
+import { ImageToolbar } from './ImageToolbar';
 
 export function TopBar() {
   const doc = useEditor((s) => s.doc);
@@ -13,7 +15,6 @@ export function TopBar() {
   const redo = useEditor((s) => s.redo);
   const closeDoc = useEditor((s) => s.closeDoc);
   const setTitle = useEditor((s) => s.setTitle);
-  const updateSelected = useEditor((s) => s.updateSelected);
 
   const selected = useMemo(() => {
     if (!page) return [];
@@ -48,20 +49,8 @@ export function TopBar() {
       <div className="flex items-center gap-3">
         {selected.length === 1 && firstSel && (
           <>
-            {firstSel.type === 'shape' && (
-              <div className="flex items-center gap-2">
-                <label className="flex items-center gap-1.5 text-ink-400">
-                  Fill:
-                  <input
-                    type="color"
-                    value={firstSel.fill}
-                    onChange={(e) => updateSelected({ fill: e.target.value }, 'color')}
-                    className="size-6 cursor-pointer rounded border-0 bg-transparent p-0"
-                  />
-                </label>
-              </div>
-            )}
-
+            {(firstSel.type === 'shape' || firstSel.type === 'svg') && <ShapeToolbar element={firstSel} />}
+            {firstSel.type === 'image' && <ImageToolbar element={firstSel} />}
             {firstSel.type === 'text' && <TextToolbar element={firstSel} />}
           </>
         )}

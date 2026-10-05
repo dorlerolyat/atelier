@@ -44,7 +44,17 @@ export function LayersPanel() {
               >
                 <div className="flex items-center gap-2 truncate">
                   <span className="font-mono text-[10px] text-ink-500">
-                    {el.type === 'text' ? 'T' : el.shape === 'rect' ? '▮' : el.shape === 'ellipse' ? '●' : '▲'}
+                    {el.type === 'text'
+                      ? 'T'
+                      : el.type === 'image'
+                        ? '🖼️'
+                        : el.type === 'svg'
+                          ? '⭐'
+                          : el.shape === 'rect'
+                            ? '▮'
+                            : el.shape === 'ellipse'
+                              ? '●'
+                              : '▲'}
                   </span>
                   <span className="truncate font-medium">{el.name}</span>
                 </div>

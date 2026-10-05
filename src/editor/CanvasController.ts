@@ -1,6 +1,6 @@
 import { ActiveSelection, Canvas, InteractiveFabricObject, Point, Rect, type FabricObject, type Textbox } from 'fabric';
 import type { Element, ElementPatch } from '@/model/doc';
-import { applyElement, createFabricObject, readElementPatch } from './fabricAdapter';
+import { applyElement, createFabricObject, createFabricObjectAsync, readElementPatch } from './fabricAdapter';
 import { activePage, useEditor } from './store';
 
 // Canva-like selection chrome, applied to every object and multi-selection.
@@ -106,6 +106,17 @@ export class CanvasController {
         this.objects.set(el.id, obj);
         this.ids.set(obj, el.id);
         this.canvas.add(obj);
+
+        if (el.type === 'image' || el.type === 'svg') {
+          void createFabricObjectAsync(el).then((asyncObj) => {
+            if (!this.objects.has(el.id)) return; // Object was deleted before load finished
+            this.canvas.remove(obj);
+            this.objects.set(el.id, asyncObj);
+            this.ids.set(asyncObj, el.id);
+            this.canvas.add(asyncObj);
+            this.canvas.requestRenderAll();
+          });
+        }
       } else if (this.applied.get(el.id) !== el) {
         applyElement(existing, el);
       }

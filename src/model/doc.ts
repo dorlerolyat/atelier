@@ -55,8 +55,31 @@ export interface TextElement extends BaseElement {
   letterSpacing: number;
 }
 
-/** Union grows in M3 (image, svg, frame, group, line). */
-export type Element = ShapeElement | TextElement;
+export interface ImageFilters {
+  brightness: number; // -1 to 1 (0 = default)
+  contrast: number; // -1 to 1 (0 = default)
+  saturation: number; // -1 to 1 (0 = default)
+  blur: number; // 0 to 1 (0 = default)
+}
+
+export interface ImageElement extends BaseElement {
+  type: 'image';
+  src: string; // base64 or blob URL
+  filters: ImageFilters;
+  flipX: boolean;
+  flipY: boolean;
+  cornerRadius: number;
+}
+
+export interface SvgElement extends BaseElement {
+  type: 'svg';
+  svgString: string;
+  fill: string;
+  stroke: string | null;
+  strokeWidth: number;
+}
+
+export type Element = ShapeElement | TextElement | ImageElement | SvgElement;
 export type ElementType = Element['type'];
 
 export interface Page {
@@ -81,8 +104,12 @@ export interface Doc {
 
 /** Properties shared by every element type, safe to patch generically. */
 export type CommonPatch = Partial<Omit<BaseElement, 'id'>>;
+
 /** Patch for a specific element: any field of any element type except id/type. */
-export type ElementPatch = Partial<Omit<ShapeElement, 'id' | 'type'>> & Partial<Omit<TextElement, 'id' | 'type'>>;
+export type ElementPatch = Partial<Omit<ShapeElement, 'id' | 'type'>> &
+  Partial<Omit<TextElement, 'id' | 'type'>> &
+  Partial<Omit<ImageElement, 'id' | 'type'>> &
+  Partial<Omit<SvgElement, 'id' | 'type'>>;
 
 export function toPx(value: number, unit: Unit): number {
   switch (unit) {

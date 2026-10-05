@@ -5,8 +5,19 @@
  * That matches the doc convention (rotation around the center) and keeps
  * conversions simple.
  */
-import { Ellipse, Rect, Textbox, Triangle, util, type FabricObject } from 'fabric';
-import type { Element, ElementPatch, ShapeElement, TextElement } from '@/model/doc';
+import {
+  Ellipse,
+  FabricImage,
+  Group,
+  Rect,
+  Textbox,
+  Triangle,
+  filters,
+  loadSVGFromString,
+  util,
+  type FabricObject,
+} from 'fabric';
+import type { Element, ElementPatch, ImageElement, ShapeElement, SvgElement, TextElement } from '@/model/doc';
 
 const COMMON = {
   originX: 'center',
@@ -16,10 +27,44 @@ const COMMON = {
   objectCaching: true,
 } as const;
 
+export async function createFabricObjectAsync(el: Element): Promise<FabricObject> {
+  let obj: FabricObject;
+  if (el.type === 'text') {
+    obj = new Textbox(el.text, { ...COMMON, splitByGrapheme: false });
+    applyElement(obj, el);
+  } else if (el.type === 'image') {
+    const img = await FabricImage.fromURL(el.src, { crossOrigin: 'anonymous' });
+    img.set({ ...COMMON });
+    applyElement(img, el);
+    obj = img;
+  } else if (el.type === 'svg') {
+    const parsed = await loadSVGFromString(el.svgString);
+    const validObjects = parsed.objects.filter((o): o is FabricObject => o !== null);
+    obj = new Group(validObjects, { ...COMMON });
+    applyElement(obj, el);
+  } else if (el.shape === 'ellipse') {
+    obj = new Ellipse({ ...COMMON });
+    applyElement(obj, el);
+  } else if (el.shape === 'triangle') {
+    obj = new Triangle({ ...COMMON });
+    applyElement(obj, el);
+  } else {
+    obj = new Rect({ ...COMMON });
+    applyElement(obj, el);
+  }
+  return obj;
+}
+
+/** Synchronous creation fallback for shapes & text */
 export function createFabricObject(el: Element): FabricObject {
   let obj: FabricObject;
   if (el.type === 'text') {
     obj = new Textbox(el.text, { ...COMMON, splitByGrapheme: false });
+  } else if (el.type === 'image') {
+    // Placeholder image until async load completes
+    obj = new Rect({ ...COMMON, width: el.w, height: el.h, fill: '#374151' });
+  } else if (el.type === 'svg') {
+    obj = new Rect({ ...COMMON, width: el.w, height: el.h, fill: el.fill });
   } else if (el.shape === 'ellipse') {
     obj = new Ellipse({ ...COMMON });
   } else if (el.shape === 'triangle') {
@@ -50,6 +95,10 @@ export function applyElement(obj: FabricObject, el: Element): void {
 
   if (el.type === 'text') {
     applyText(obj as Textbox, el, common);
+  } else if (el.type === 'image') {
+    applyImage(obj, el, common);
+  } else if (el.type === 'svg') {
+    applySvg(obj, el, common);
   } else {
     applyShape(obj, el, common);
   }
@@ -93,6 +142,63 @@ function applyText(obj: Textbox, el: TextElement, common: object) {
   obj.initDimensions();
   // Text height is derived from content: anchor at the top so text grows downward.
   obj.set({ left: el.x + el.w / 2, top: el.y + obj.height / 2 });
+}
+
+function applyImage(obj: FabricObject, el: ImageElement, common: object) {
+  const pos = { left: el.x + el.w / 2, top: el.y + el.h / 2 };
+  obj.set({
+    ...common,
+    ...pos,
+    flipX: el.flipX,
+    flipY: el.flipY,
+  });
+
+  if (obj instanceof FabricImage) {
+    const nativeW = obj.width || el.w;
+    const nativeH = obj.height || el.h;
+    obj.set({
+      scaleX: el.w / nativeW,
+      scaleY: el.h / nativeH,
+    });
+
+    // Apply image filters
+    const filterList: filters.BaseFilter<string>[] = [];
+    if (el.filters.brightness !== 0) {
+      filterList.push(new filters.Brightness({ brightness: el.filters.brightness }));
+    }
+    if (el.filters.contrast !== 0) {
+      filterList.push(new filters.Contrast({ contrast: el.filters.contrast }));
+    }
+    if (el.filters.saturation !== 0) {
+      filterList.push(new filters.Saturation({ saturation: el.filters.saturation }));
+    }
+    if (el.filters.blur !== 0) {
+      filterList.push(new filters.Blur({ blur: el.filters.blur }));
+    }
+    obj.filters = filterList;
+    obj.applyFilters();
+  } else {
+    obj.set({ width: el.w, height: el.h });
+  }
+}
+
+function applySvg(obj: FabricObject, el: SvgElement, common: object) {
+  const pos = { left: el.x + el.w / 2, top: el.y + el.h / 2 };
+  const nativeW = obj.width || el.w;
+  const nativeH = obj.height || el.h;
+  obj.set({
+    ...common,
+    ...pos,
+    scaleX: el.w / nativeW,
+    scaleY: el.h / nativeH,
+  });
+
+  if (obj instanceof Group) {
+    obj.forEachObject((child) => {
+      if (el.fill) child.set({ fill: el.fill });
+      if (el.stroke) child.set({ stroke: el.stroke, strokeWidth: el.strokeWidth });
+    });
+  }
 }
 
 export interface Geometry {
