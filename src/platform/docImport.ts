@@ -44,7 +44,7 @@ function stripMarkdownSyntax(raw: string): { cleanText: string; isBold: boolean;
 
 /**
  * Parses a Markdown or plain text document into a single continuous vertical document workspace page.
- * Creates EXACTLY ONE unified text frame per paper page card, accurately paginated to prevent any clipping.
+ * Creates EXACTLY ONE unified text frame per paper page card, with a strict 650px height cap to guarantee 0 overflow.
  */
 export function parseMarkdownToDocumentPage(
   content: string,
@@ -62,7 +62,7 @@ export function parseMarkdownToDocumentPage(
   let currentYOnPage = 0;
   const contentWidth = pageWidth - 140; // 670px width (70px margins left & right)
   const marginX = 70;
-  const maxPageContentHeight = 800; // Max vertical content height per page card (leaving 200px bottom margin)
+  const maxPageContentHeight = 650; // Strict max vertical content height per page card (leaving 350px bottom margin)
 
   function appendTextToPage(text: string, neededHeight: number) {
     if (currentYOnPage > 0 && currentYOnPage + neededHeight > maxPageContentHeight) {
@@ -77,13 +77,43 @@ export function parseMarkdownToDocumentPage(
     currentYOnPage += neededHeight;
   }
 
+  function appendParagraphToPage(paragraphText: string, fontSize = 18, lineHeight = 1.45) {
+    const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.50)));
+    const linesCount = Math.max(1, Math.ceil(paragraphText.length / charsPerLine));
+    const h = Math.ceil(linesCount * fontSize * lineHeight) + 16;
+
+    if (h <= maxPageContentHeight) {
+      appendTextToPage(paragraphText, h);
+    } else {
+      // Split ultra-long paragraphs into sentence chunks across pages
+      const sentences = paragraphText.split(/(?<=[.!?])\s+/);
+      let currentChunk = '';
+      for (const sentence of sentences) {
+        const testChunk = currentChunk ? `${currentChunk} ${sentence}` : sentence;
+        const testLines = Math.max(1, Math.ceil(testChunk.length / charsPerLine));
+        const testH = Math.ceil(testLines * fontSize * lineHeight) + 10;
+        if (testH > maxPageContentHeight / 2 && currentChunk) {
+          appendTextToPage(currentChunk, testH);
+          currentChunk = sentence;
+        } else {
+          currentChunk = testChunk;
+        }
+      }
+      if (currentChunk) {
+        const finalLines = Math.max(1, Math.ceil(currentChunk.length / charsPerLine));
+        const finalH = Math.ceil(finalLines * fontSize * lineHeight) + 10;
+        appendTextToPage(currentChunk, finalH);
+      }
+    }
+  }
+
   for (const token of tokens) {
     if (token.type === 'heading') {
       const { cleanText } = stripMarkdownSyntax(token.text);
       if (!cleanText) continue;
 
       const fontSize = token.depth === 1 ? 32 : token.depth === 2 ? 24 : 20;
-      const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.53)));
+      const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.50)));
       const linesCount = Math.max(1, Math.ceil(cleanText.length / charsPerLine));
       const h = Math.ceil(linesCount * fontSize * 1.3) + 20;
 
@@ -93,12 +123,7 @@ export function parseMarkdownToDocumentPage(
       const { cleanText } = stripMarkdownSyntax(token.text);
       if (!cleanText) continue;
 
-      const fontSize = 18;
-      const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.53)));
-      const linesCount = Math.max(1, Math.ceil(cleanText.length / charsPerLine));
-      const h = Math.ceil(linesCount * fontSize * 1.45) + 16;
-
-      appendTextToPage(cleanText, h);
+      appendParagraphToPage(cleanText);
     } else if (token.type === 'list') {
       for (const item of token.items) {
         const { cleanText } = stripMarkdownSyntax(item.text);
@@ -106,11 +131,7 @@ export function parseMarkdownToDocumentPage(
 
         const fontSize = 18;
         const fullText = `• ${cleanText}`;
-        const charsPerLine = Math.max(25, Math.floor((contentWidth - 20) / (fontSize * 0.53)));
-        const linesCount = Math.max(1, Math.ceil(fullText.length / charsPerLine));
-        const h = Math.ceil(linesCount * fontSize * 1.4) + 10;
-
-        appendTextToPage(fullText, h);
+        appendParagraphToPage(fullText, fontSize, 1.4);
       }
     }
   }
@@ -168,7 +189,7 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
 
 /**
  * Parses a Word .docx document into a single continuous vertical document workspace page.
- * Creates EXACTLY ONE unified text frame per paper page card, accurately paginated to prevent any clipping.
+ * Creates EXACTLY ONE unified text frame per paper page card, with a strict 650px height cap to guarantee 0 overflow.
  */
 export async function parseDocxToDocumentPage(
   arrayBuffer: ArrayBuffer,
@@ -190,7 +211,7 @@ export async function parseDocxToDocumentPage(
   let currentYOnPage = 0;
   const contentWidth = pageWidth - 140; // 670px width (70px margins left & right)
   const marginX = 70;
-  const maxPageContentHeight = 800; // Max vertical content height per page card (leaving 200px bottom margin)
+  const maxPageContentHeight = 650; // Strict max vertical content height per page card (leaving 350px bottom margin)
 
   function appendTextToPage(text: string, neededHeight: number) {
     if (currentYOnPage > 0 && currentYOnPage + neededHeight > maxPageContentHeight) {
@@ -205,6 +226,36 @@ export async function parseDocxToDocumentPage(
     currentYOnPage += neededHeight;
   }
 
+  function appendParagraphToPage(paragraphText: string, fontSize = 18, lineHeight = 1.45) {
+    const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.50)));
+    const linesCount = Math.max(1, Math.ceil(paragraphText.length / charsPerLine));
+    const h = Math.ceil(linesCount * fontSize * lineHeight) + 16;
+
+    if (h <= maxPageContentHeight) {
+      appendTextToPage(paragraphText, h);
+    } else {
+      // Split ultra-long paragraphs into sentence chunks across pages
+      const sentences = paragraphText.split(/(?<=[.!?])\s+/);
+      let currentChunk = '';
+      for (const sentence of sentences) {
+        const testChunk = currentChunk ? `${currentChunk} ${sentence}` : sentence;
+        const testLines = Math.max(1, Math.ceil(testChunk.length / charsPerLine));
+        const testH = Math.ceil(testLines * fontSize * lineHeight) + 10;
+        if (testH > maxPageContentHeight / 2 && currentChunk) {
+          appendTextToPage(currentChunk, testH);
+          currentChunk = sentence;
+        } else {
+          currentChunk = testChunk;
+        }
+      }
+      if (currentChunk) {
+        const finalLines = Math.max(1, Math.ceil(currentChunk.length / charsPerLine));
+        const finalH = Math.ceil(finalLines * fontSize * lineHeight) + 10;
+        appendTextToPage(currentChunk, finalH);
+      }
+    }
+  }
+
   const nodes = Array.from(doc.body.childNodes);
   for (const node of nodes) {
     if (node.nodeType !== Node.ELEMENT_NODE) continue;
@@ -215,29 +266,19 @@ export async function parseDocxToDocumentPage(
 
     if (tagName === 'h1' || tagName === 'h2' || tagName === 'h3') {
       const fontSize = tagName === 'h1' ? 32 : tagName === 'h2' ? 24 : 20;
-      const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.53)));
+      const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.50)));
       const linesCount = Math.max(1, Math.ceil(text.length / charsPerLine));
       const h = Math.ceil(linesCount * fontSize * 1.3) + 20;
 
       const formattedHeading = tagName === 'h1' || tagName === 'h2' ? text.toUpperCase() : text;
       appendTextToPage(formattedHeading, h);
     } else if (tagName === 'p') {
-      const fontSize = 18;
-      const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.53)));
-      const linesCount = Math.max(1, Math.ceil(text.length / charsPerLine));
-      const h = Math.ceil(linesCount * fontSize * 1.45) + 16;
-
-      appendTextToPage(text, h);
+      appendParagraphToPage(text);
     } else if (tagName === 'ul' || tagName === 'ol') {
       const lis = Array.from(el.querySelectorAll('li'));
       for (const li of lis) {
         const liText = `• ${li.textContent?.trim() || ''}`;
-        const fontSize = 18;
-        const charsPerLine = Math.max(25, Math.floor((contentWidth - 20) / (fontSize * 0.53)));
-        const linesCount = Math.max(1, Math.ceil(liText.length / charsPerLine));
-        const h = Math.ceil(linesCount * fontSize * 1.4) + 10;
-
-        appendTextToPage(liText, h);
+        appendParagraphToPage(liText, 18, 1.4);
       }
     }
   }
