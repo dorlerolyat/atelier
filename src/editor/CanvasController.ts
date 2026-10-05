@@ -69,13 +69,23 @@ export class CanvasController {
         this.snapGuides.handleObjectMoving(target, doc, page, this.canvas, this.ids.get(target));
       }
     });
+    this.canvas.on('object:scaling', ({ target }) => {
+      const doc = useEditor.getState().doc;
+      const page = activePage(useEditor.getState());
+      if (doc && page && target) {
+        this.snapGuides.handleObjectScaling(target, doc, page, this.canvas, this.ids.get(target));
+      }
+    });
     this.canvas.on('object:modified', ({ target }) => {
       this.snapGuides.clearGuides(this.canvas);
       this.onModified(target);
     });
     this.canvas.on('selection:created', () => this.onCanvasSelection());
     this.canvas.on('selection:updated', () => this.onCanvasSelection());
-    this.canvas.on('selection:cleared', () => this.onCanvasSelection());
+    this.canvas.on('selection:cleared', () => {
+      this.snapGuides.clearGuides(this.canvas);
+      this.onCanvasSelection();
+    });
     this.canvas.on('text:editing:exited', ({ target }) => this.onTextExited(target));
     this.canvas.on('mouse:wheel', (opt) => this.onWheel(opt.e as WheelEvent));
 

@@ -1,120 +1,337 @@
-import { Line, type Canvas, type FabricObject } from 'fabric';
+import { Line, Text, type Canvas, type FabricObject } from 'fabric';
 import type { Doc, Page } from '@/model/doc';
 
 const SNAP_THRESHOLD = 6;
-const GUIDE_COLOR = '#ec4899'; // Vibrant pink snapping guide line
+const GUIDE_COLOR = '#ec4899'; // Canva vibrant pink guide line
+const GAP_COLOR = '#f43f5e'; // Canva vibrant rose for equal spacing indicators
+
+interface SnapTarget {
+  pos: number;
+  type: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
+  minExtent: number;
+  maxExtent: number;
+}
+
+interface GapMatch {
+  gap: number;
+  snapPos: number;
+  isX: boolean;
+  ref1: { start: number; end: number };
+  ref2: { start: number; end: number };
+  crossPos: number;
+}
 
 export class SnapGuideController {
-  private guideLines: Line[] = [];
+  private guideObjects: FabricObject[] = [];
 
   /**
-   * Evaluates snap targets for an object being moved on the canvas.
-   * Snaps the object position when within SNAP_THRESHOLD and draws guide lines.
+   * Evaluates snap targets for an object being moved or resized on the canvas.
+   * Performs Canva-style edge alignment, center alignment, and equal distance gap snapping.
    */
   handleObjectMoving(target: FabricObject, doc: Doc, page: Page, canvas: Canvas, targetId?: string): void {
     this.clearGuides(canvas);
-    if (target.type === 'activeSelection') return;
 
-    const objX = target.left;
-    const objY = target.top;
+    const pageW = page.width ?? doc.width;
+    const pageH = page.height ?? doc.height;
+
+    // Measure bounding box of dragging target
     const objW = target.width * target.scaleX;
     const objH = target.height * target.scaleY;
 
-    // Object points to snap (Left, Center, Right & Top, Middle, Bottom)
-    const objLeft = objX - objW / 2;
-    const objCenterX = objX;
-    const objRight = objX + objW / 2;
+    // Centered origin convention
+    const objCenterX = target.left;
+    const objCenterY = target.top;
+    const objLeft = objCenterX - objW / 2;
+    const objRight = objCenterX + objW / 2;
+    const objTop = objCenterY - objH / 2;
+    const objBottom = objCenterY + objH / 2;
 
-    const objTop = objY - objH / 2;
-    const objCenterY = objY;
-    const objBottom = objY + objH / 2;
+    // Build alignment target pools from page boundaries & margins
+    const margin = 40; // Safe area margin
+    const xTargets: SnapTarget[] = [
+      { pos: 0, type: 'left', minExtent: 0, maxExtent: pageH },
+      { pos: margin, type: 'left', minExtent: 0, maxExtent: pageH },
+      { pos: pageW / 2, type: 'center', minExtent: 0, maxExtent: pageH },
+      { pos: pageW - margin, type: 'right', minExtent: 0, maxExtent: pageH },
+      { pos: pageW, type: 'right', minExtent: 0, maxExtent: pageH },
+    ];
 
-    // Collect Vertical (X) & Horizontal (Y) targets from Page & other Elements
-    const pageW = page.width ?? doc.width;
-    const pageH = page.height ?? doc.height;
-    const snapXTargets: number[] = [0, pageW / 2, pageW];
-    const snapYTargets: number[] = [0, pageH / 2, pageH];
+    const yTargets: SnapTarget[] = [
+      { pos: 0, type: 'top', minExtent: 0, maxExtent: pageW },
+      { pos: margin, type: 'top', minExtent: 0, maxExtent: pageW },
+      { pos: pageH / 2, type: 'middle', minExtent: 0, maxExtent: pageW },
+      { pos: pageH - margin, type: 'bottom', minExtent: 0, maxExtent: pageW },
+      { pos: pageH, type: 'bottom', minExtent: 0, maxExtent: pageW },
+    ];
+
+    // Collect element bounds for snapping and gap distribution
+    interface ElementBox {
+      id: string;
+      left: number;
+      right: number;
+      centerX: number;
+      top: number;
+      bottom: number;
+      centerY: number;
+      w: number;
+      h: number;
+    }
+
+    const otherElements: ElementBox[] = [];
 
     for (const el of page.elements) {
       if (el.locked || el.hidden || el.id === targetId) continue;
-      const elCenterX = el.x + el.w / 2;
-      const elCenterY = el.y + el.h / 2;
 
-      snapXTargets.push(el.x, elCenterX, el.x + el.w);
-      snapYTargets.push(el.y, elCenterY, el.y + el.h);
+      const left = el.x;
+      const right = el.x + el.w;
+      const centerX = el.x + el.w / 2;
+      const top = el.y;
+      const bottom = el.y + el.h;
+      const centerY = el.y + el.h / 2;
+
+      otherElements.push({ id: el.id, left, right, centerX, top, bottom, centerY, w: el.w, h: el.h });
+
+      xTargets.push(
+        { pos: left, type: 'left', minExtent: Math.min(top, objTop), maxExtent: Math.max(bottom, objBottom) },
+        { pos: centerX, type: 'center', minExtent: Math.min(top, objTop), maxExtent: Math.max(bottom, objBottom) },
+        { pos: right, type: 'right', minExtent: Math.min(top, objTop), maxExtent: Math.max(bottom, objBottom) },
+      );
+
+      yTargets.push(
+        { pos: top, type: 'top', minExtent: Math.min(left, objLeft), maxExtent: Math.max(right, objRight) },
+        { pos: centerY, type: 'middle', minExtent: Math.min(left, objLeft), maxExtent: Math.max(right, objRight) },
+        { pos: bottom, type: 'bottom', minExtent: Math.min(left, objLeft), maxExtent: Math.max(right, objRight) },
+      );
     }
 
     let snappedX: number | null = null;
     let snappedY: number | null = null;
 
-    // Check X snaps (Vertical guide line)
-    for (const targetX of snapXTargets) {
-      if (Math.abs(objCenterX - targetX) < SNAP_THRESHOLD) {
-        snappedX = targetX;
-        this.drawVerticalGuide(targetX, pageH, canvas);
-        break;
-      } else if (Math.abs(objLeft - targetX) < SNAP_THRESHOLD) {
-        snappedX = targetX + objW / 2;
-        this.drawVerticalGuide(targetX, pageH, canvas);
-        break;
-      } else if (Math.abs(objRight - targetX) < SNAP_THRESHOLD) {
-        snappedX = targetX - objW / 2;
-        this.drawVerticalGuide(targetX, pageH, canvas);
-        break;
+    // ───────────────────────── X-Axis Snapping ─────────────────────────
+    let bestDistX = SNAP_THRESHOLD;
+    let guideX: { x: number; minY: number; maxY: number } | null = null;
+
+    for (const t of xTargets) {
+      // Center to Target
+      const distCenter = Math.abs(objCenterX - t.pos);
+      if (distCenter < bestDistX) {
+        bestDistX = distCenter;
+        snappedX = t.pos;
+        guideX = { x: t.pos, minY: Math.min(t.minExtent, objTop), maxY: Math.max(t.maxExtent, objBottom) };
+      }
+
+      // Left Edge to Target
+      const distLeft = Math.abs(objLeft - t.pos);
+      if (distLeft < bestDistX) {
+        bestDistX = distLeft;
+        snappedX = t.pos + objW / 2;
+        guideX = { x: t.pos, minY: Math.min(t.minExtent, objTop), maxY: Math.max(t.maxExtent, objBottom) };
+      }
+
+      // Right Edge to Target
+      const distRight = Math.abs(objRight - t.pos);
+      if (distRight < bestDistX) {
+        bestDistX = distRight;
+        snappedX = t.pos - objW / 2;
+        guideX = { x: t.pos, minY: Math.min(t.minExtent, objTop), maxY: Math.max(t.maxExtent, objBottom) };
       }
     }
 
-    // Check Y snaps (Horizontal guide line)
-    for (const targetY of snapYTargets) {
-      if (Math.abs(objCenterY - targetY) < SNAP_THRESHOLD) {
-        snappedY = targetY;
-        this.drawHorizontalGuide(targetY, pageW, canvas);
-        break;
-      } else if (Math.abs(objTop - targetY) < SNAP_THRESHOLD) {
-        snappedY = targetY + objH / 2;
-        this.drawHorizontalGuide(targetY, pageW, canvas);
-        break;
-      } else if (Math.abs(objBottom - targetY) < SNAP_THRESHOLD) {
-        snappedY = targetY - objH / 2;
-        this.drawHorizontalGuide(targetY, pageW, canvas);
-        break;
+    // ───────────────────────── Y-Axis Snapping ─────────────────────────
+    let bestDistY = SNAP_THRESHOLD;
+    let guideY: { y: number; minX: number; maxX: number } | null = null;
+
+    for (const t of yTargets) {
+      // Center to Target
+      const distCenter = Math.abs(objCenterY - t.pos);
+      if (distCenter < bestDistY) {
+        bestDistY = distCenter;
+        snappedY = t.pos;
+        guideY = { y: t.pos, minX: Math.min(t.minExtent, objLeft), maxX: Math.max(t.maxExtent, objRight) };
+      }
+
+      // Top Edge to Target
+      const distTop = Math.abs(objTop - t.pos);
+      if (distTop < bestDistY) {
+        bestDistY = distTop;
+        snappedY = t.pos + objH / 2;
+        guideY = { y: t.pos, minX: Math.min(t.minExtent, objLeft), maxX: Math.max(t.maxExtent, objRight) };
+      }
+
+      // Bottom Edge to Target
+      const distBottom = Math.abs(objBottom - t.pos);
+      if (distBottom < bestDistY) {
+        bestDistY = distBottom;
+        snappedY = t.pos - objH / 2;
+        guideY = { y: t.pos, minX: Math.min(t.minExtent, objLeft), maxX: Math.max(t.maxExtent, objRight) };
       }
     }
 
+    // ───────────────────────── Equal Spacing (Gap Snapping) ─────────────────────────
+    // Check horizontal gaps (3+ elements in a row)
+    if (otherElements.length >= 2) {
+      const currentLeft = snappedX !== null ? snappedX - objW / 2 : objLeft;
+      const currentTop = snappedY !== null ? snappedY - objH / 2 : objTop;
+
+      const gapX = this.findEqualGap(otherElements, currentLeft, objW, true);
+      if (gapX) {
+        snappedX = gapX.snapPos + objW / 2;
+        this.drawGapIndicators(gapX, canvas);
+      }
+
+      const gapY = this.findEqualGap(otherElements, currentTop, objH, false);
+      if (gapY) {
+        snappedY = gapY.snapPos + objH / 2;
+        this.drawGapIndicators(gapY, canvas);
+      }
+    }
+
+    // Apply snapped position
     if (snappedX !== null) target.set({ left: snappedX });
     if (snappedY !== null) target.set({ top: snappedY });
+
+    // Draw Alignment Guide Lines
+    if (guideX) this.drawVerticalGuide(guideX.x, guideX.minY, guideX.maxY, canvas);
+    if (guideY) this.drawHorizontalGuide(guideY.y, guideY.minX, guideY.maxX, canvas);
   }
 
-  private drawVerticalGuide(x: number, docHeight: number, canvas: Canvas): void {
-    const line = new Line([x, -50, x, docHeight + 50], {
+  /**
+   * Snapping support when user resizes an element.
+   */
+  handleObjectScaling(target: FabricObject, doc: Doc, page: Page, canvas: Canvas, targetId?: string): void {
+    // Also clear and refresh guides on resize
+    this.handleObjectMoving(target, doc, page, canvas, targetId);
+  }
+
+  /**
+   * Detects equal spacing gaps between elements.
+   */
+  private findEqualGap(
+    elements: Array<{ left: number; right: number; top: number; bottom: number; w: number; h: number }>,
+    objStart: number,
+    objSize: number,
+    isX: boolean,
+  ): GapMatch | null {
+    // Sort elements along primary axis
+    const sorted = [...elements].sort((a, b) => (isX ? a.left - b.left : a.top - b.top));
+
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const e1 = sorted[i]!;
+      const e2 = sorted[i + 1]!;
+
+      const e1End = isX ? e1.right : e1.bottom;
+      const e2Start = isX ? e2.left : e2.top;
+      const gap = e2Start - e1End;
+
+      if (gap <= 4) continue; // Ignore overlapping or touching elements
+
+      // Check if dragging object can fit AFTER e2 with matching gap
+      const candidateStartAfter = (isX ? e2.right : e2.bottom) + gap;
+      if (Math.abs(objStart - candidateStartAfter) < SNAP_THRESHOLD) {
+        return {
+          gap: Math.round(gap),
+          snapPos: candidateStartAfter,
+          isX,
+          ref1: { start: isX ? e1.right : e1.bottom, end: isX ? e2.left : e2.top },
+          ref2: { start: isX ? e2.right : e2.bottom, end: candidateStartAfter },
+          crossPos: isX ? (e1.top + e1.bottom) / 2 : (e1.left + e1.right) / 2,
+        };
+      }
+
+      // Check if dragging object can fit BEFORE e1 with matching gap
+      const candidateStartBefore = (isX ? e1.left : e1.top) - gap - objSize;
+      if (Math.abs(objStart - candidateStartBefore) < SNAP_THRESHOLD) {
+        return {
+          gap: Math.round(gap),
+          snapPos: candidateStartBefore,
+          isX,
+          ref1: { start: isX ? e1.right : e1.bottom, end: isX ? e2.left : e2.top },
+          ref2: { start: candidateStartBefore + objSize, end: isX ? e1.left : e1.top },
+          crossPos: isX ? (e1.top + e1.bottom) / 2 : (e1.left + e1.right) / 2,
+        };
+      }
+    }
+
+    return null;
+  }
+
+  private drawVerticalGuide(x: number, minY: number, maxY: number, canvas: Canvas): void {
+    const line = new Line([x, Math.max(-50, minY - 20), x, maxY + 20], {
       stroke: GUIDE_COLOR,
-      strokeWidth: 1,
+      strokeWidth: 1.5,
       selectable: false,
       evented: false,
       strokeDashArray: [4, 4],
     });
-    this.guideLines.push(line);
+    this.guideObjects.push(line);
     canvas.add(line);
   }
 
-  private drawHorizontalGuide(y: number, docWidth: number, canvas: Canvas): void {
-    const line = new Line([-50, y, docWidth + 50, y], {
+  private drawHorizontalGuide(y: number, minX: number, maxX: number, canvas: Canvas): void {
+    const line = new Line([Math.max(-50, minX - 20), y, maxX + 20, y], {
       stroke: GUIDE_COLOR,
-      strokeWidth: 1,
+      strokeWidth: 1.5,
       selectable: false,
       evented: false,
       strokeDashArray: [4, 4],
     });
-    this.guideLines.push(line);
+    this.guideObjects.push(line);
     canvas.add(line);
+  }
+
+  private drawGapIndicators(gapMatch: GapMatch, canvas: Canvas): void {
+    const { gap, isX, ref1, ref2, crossPos } = gapMatch;
+
+    const createGapLine = (start: number, end: number) => {
+      if (isX) {
+        return new Line([start, crossPos, end, crossPos], {
+          stroke: GAP_COLOR,
+          strokeWidth: 2,
+          selectable: false,
+          evented: false,
+        });
+      } else {
+        return new Line([crossPos, start, crossPos, end], {
+          stroke: GAP_COLOR,
+          strokeWidth: 2,
+          selectable: false,
+          evented: false,
+        });
+      }
+    };
+
+    const l1 = createGapLine(ref1.start, ref1.end);
+    const l2 = createGapLine(ref2.start, ref2.end);
+
+    // Distance Label Badge (e.g., "24 px")
+    const labelText = `${gap} px`;
+    const text = new Text(labelText, {
+      left: isX ? (ref1.start + ref1.end) / 2 : crossPos + 12,
+      top: isX ? crossPos - 14 : (ref1.start + ref1.end) / 2,
+      fontSize: 10,
+      fontFamily: 'system-ui, sans-serif',
+      fontWeight: 700,
+      fill: '#ffffff',
+      backgroundColor: GAP_COLOR,
+      padding: 3,
+      rx: 3,
+      ry: 3,
+      selectable: false,
+      evented: false,
+      originX: 'center',
+      originY: 'center',
+    });
+
+    this.guideObjects.push(l1, l2, text);
+    canvas.add(l1, l2, text);
   }
 
   clearGuides(canvas: Canvas): void {
-    if (this.guideLines.length === 0) return;
-    for (const line of this.guideLines) {
-      canvas.remove(line);
+    if (this.guideObjects.length === 0) return;
+    for (const obj of this.guideObjects) {
+      canvas.remove(obj);
     }
-    this.guideLines = [];
+    this.guideObjects = [];
     canvas.requestRenderAll();
   }
 }
