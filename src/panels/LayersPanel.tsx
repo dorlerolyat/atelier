@@ -48,13 +48,15 @@ export function LayersPanel() {
                       ? 'T'
                       : el.type === 'image'
                         ? '🖼️'
-                        : el.type === 'svg'
-                          ? '⭐'
-                          : el.shape === 'rect'
-                            ? '▮'
-                            : el.shape === 'ellipse'
-                              ? '●'
-                              : '▲'}
+                        : el.type === 'document'
+                          ? '📄'
+                          : el.type === 'svg'
+                            ? '⭐'
+                            : el.type === 'shape' && el.shape === 'rect'
+                              ? '▮'
+                              : el.type === 'shape' && el.shape === 'ellipse'
+                                ? '●'
+                                : '▲'}
                   </span>
                   <span className="truncate font-medium">{el.name}</span>
                 </div>

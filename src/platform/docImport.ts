@@ -1,7 +1,7 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import mammoth from 'mammoth';
 import { lexer } from 'marked';
-import type { Element, Page } from '@/model/doc';
+import type { DocumentElement, Element, Page } from '@/model/doc';
 import { newId } from '@/model/factory';
 
 // Configure pdfjs worker to local bundled worker
@@ -9,6 +9,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.mi
 
 export interface ImportedDocumentResult {
   pages: Page[];
+  totalDocPages?: number;
   width?: number;
   height?: number;
 }
@@ -73,7 +74,6 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
       currentY += h + 20;
     } else if (token.type === 'paragraph') {
       const fontSize = 18;
-      // Estimate height based on character length
       const approxLines = Math.max(1, Math.ceil(token.text.length / 55));
       const h = approxLines * 28;
       checkY(h + 16);
@@ -290,24 +290,31 @@ export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810
 }
 
 /**
- * Renders each PDF page as a high-resolution canvas element onto Atelier pages.
+ * Renders PDF pages into Atelier pages (with optional startPage / endPage range).
  */
-export async function parsePdfToPages(arrayBuffer: ArrayBuffer): Promise<ImportedDocumentResult> {
+export async function parsePdfToPages(
+  arrayBuffer: ArrayBuffer,
+  startPage = 1,
+  endPage = 50,
+): Promise<ImportedDocumentResult> {
   const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
   const pdfDoc = await loadingTask.promise;
-  const numPages = pdfDoc.numPages;
+  const totalDocPages = pdfDoc.numPages;
+
+  const actualStart = Math.max(1, startPage);
+  const actualEnd = Math.min(totalDocPages, endPage);
 
   const pages: Page[] = [];
   let docWidth = 810;
   let docHeight = 1080;
 
-  for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+  for (let pageNum = actualStart; pageNum <= actualEnd; pageNum++) {
     const pdfPage = await pdfDoc.getPage(pageNum);
-    const viewport = pdfPage.getViewport({ scale: 2.0 });
+    const viewport = pdfPage.getViewport({ scale: 1.5 });
 
-    if (pageNum === 1) {
-      docWidth = Math.round(viewport.width / 2);
-      docHeight = Math.round(viewport.height / 2);
+    if (pageNum === actualStart) {
+      docWidth = Math.round(viewport.width / 1.5);
+      docHeight = Math.round(viewport.height / 1.5);
     }
 
     const canvas = document.createElement('canvas');
@@ -348,7 +355,108 @@ export async function parsePdfToPages(arrayBuffer: ArrayBuffer): Promise<Importe
 
   return {
     pages,
+    totalDocPages,
     width: docWidth,
     height: docHeight,
   };
+}
+
+/**
+ * Renders an entire document (.pdf, .docx, .md, .txt) into a single DocumentElement container.
+ */
+export async function parseDocumentToContainer(
+  file: File,
+  canvasWidth = 810,
+  canvasHeight = 1080,
+): Promise<DocumentElement> {
+  const name = file.name.toLowerCase();
+  const pageDataUrls: string[] = [];
+
+  let fileType: 'pdf' | 'docx' | 'md' | 'txt';
+  let boxWidth = Math.round(canvasWidth * 0.75);
+  let boxHeight = Math.round(canvasHeight * 0.75);
+
+  if (name.endsWith('.pdf')) {
+    fileType = 'pdf';
+    const buffer = await file.arrayBuffer();
+    const loadingTask = pdfjsLib.getDocument({ data: buffer });
+    const pdfDoc = await loadingTask.promise;
+
+    for (let i = 1; i <= pdfDoc.numPages; i++) {
+      const pdfPage = await pdfDoc.getPage(i);
+      const viewport = pdfPage.getViewport({ scale: 1.5 });
+
+      if (i === 1) {
+        const aspect = viewport.height / viewport.width;
+        boxWidth = Math.round(canvasWidth * 0.7);
+        boxHeight = Math.round(boxWidth * aspect);
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        await pdfPage.render({ canvasContext: ctx, viewport, canvas }).promise;
+        pageDataUrls.push(canvas.toDataURL('image/png'));
+      }
+    }
+  } else if (name.endsWith('.docx')) {
+    fileType = 'docx';
+    const buffer = await file.arrayBuffer();
+    const pages = await parseDocxToPages(buffer, canvasWidth, canvasHeight);
+    for (const p of pages) {
+      pageDataUrls.push(renderPageToDataUrl(p));
+    }
+  } else {
+    fileType = name.endsWith('.md') ? 'md' : 'txt';
+    const text = await file.text();
+    const pages = parseMarkdownToPages(text, canvasWidth, canvasHeight);
+    for (const p of pages) {
+      pageDataUrls.push(renderPageToDataUrl(p));
+    }
+  }
+
+  return {
+    id: newId(),
+    type: 'document',
+    name: file.name,
+    fileName: file.name,
+    fileType,
+    x: Math.round((canvasWidth - boxWidth) / 2),
+    y: Math.round((canvasHeight - boxHeight) / 2),
+    w: boxWidth,
+    h: boxHeight,
+    rotation: 0,
+    opacity: 1,
+    locked: false,
+    hidden: false,
+    pages: pageDataUrls,
+    currentPageIndex: 0,
+  };
+}
+
+/**
+ * Renders an Atelier Page into a standalone PNG Data URL.
+ */
+function renderPageToDataUrl(page: Page, width = 810, height = 1080): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+
+  if (ctx) {
+    ctx.fillStyle = page.background || '#FFFFFF';
+    ctx.fillRect(0, 0, width, height);
+
+    for (const el of page.elements) {
+      if (el.type === 'text') {
+        ctx.fillStyle = el.color || '#000000';
+        ctx.font = `${el.fontWeight} ${el.fontSize}px ${el.fontFamily}`;
+        ctx.fillText(el.text, el.x, el.y + el.fontSize);
+      }
+    }
+  }
+
+  return canvas.toDataURL('image/png');
 }

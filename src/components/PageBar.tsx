@@ -1,6 +1,11 @@
 import { activePage, useEditor } from '@/editor/store';
 
-export function PageBar() {
+interface PageBarProps {
+  viewMode?: 'canvas' | 'grid';
+  onToggleViewMode?: (mode: 'canvas' | 'grid') => void;
+}
+
+export function PageBar({ viewMode = 'canvas', onToggleViewMode }: PageBarProps) {
   const doc = useEditor((s) => s.doc);
   const page = useEditor(activePage);
   const activePageId = useEditor((s) => s.activePageId);
@@ -17,8 +22,8 @@ export function PageBar() {
   const currentIndex = pages.findIndex((p) => p.id === activePageId);
 
   return (
-    <div className="flex h-10 items-center justify-between border-t border-ink-800 bg-ink-900 px-4 text-xs text-ink-300">
-      {/* Left controls: Page switcher & Thumbnails */}
+    <div className="flex h-10 items-center justify-between border-t border-ink-800 bg-ink-900 px-4 text-xs text-ink-300 select-none">
+      {/* Left controls: Page switcher & View Mode Toggle */}
       <div className="flex items-center gap-2">
         <span className="font-medium text-white">
           Page {currentIndex + 1} of {pages.length}
@@ -47,13 +52,34 @@ export function PageBar() {
 
         <div className="h-4 w-px bg-ink-800 mx-1" />
 
+        {/* View Mode Toggle Button */}
+        {onToggleViewMode && (
+          <button
+            type="button"
+            onClick={() => onToggleViewMode(viewMode === 'canvas' ? 'grid' : 'canvas')}
+            className={`flex items-center gap-1.5 rounded px-2 py-1 font-semibold transition ${
+              viewMode === 'grid'
+                ? 'bg-brand-600 text-white'
+                : 'border border-ink-700 bg-ink-800 text-ink-200 hover:border-ink-600 hover:text-white'
+            }`}
+            title="Toggle Page Thumbnail Grid View"
+          >
+            <span>{viewMode === 'grid' ? '📄 Single View' : '🎴 Grid View'}</span>
+          </button>
+        )}
+
+        <div className="h-4 w-px bg-ink-800 mx-1" />
+
         {/* Page List Pills */}
         <div className="flex items-center gap-1 max-w-xs overflow-x-auto">
           {pages.map((p, idx) => (
             <button
               key={p.id}
               type="button"
-              onClick={() => setActivePage(p.id)}
+              onClick={() => {
+                setActivePage(p.id);
+                if (viewMode === 'grid' && onToggleViewMode) onToggleViewMode('canvas');
+              }}
               className={`rounded px-2 py-0.5 font-medium text-[11px] transition ${
                 p.id === activePageId
                   ? 'bg-brand-600 text-white'

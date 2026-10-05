@@ -17,7 +17,15 @@ import {
   util,
   type FabricObject,
 } from 'fabric';
-import type { Element, ElementPatch, ImageElement, ShapeElement, SvgElement, TextElement } from '@/model/doc';
+import type {
+  DocumentElement,
+  Element,
+  ElementPatch,
+  ImageElement,
+  ShapeElement,
+  SvgElement,
+  TextElement,
+} from '@/model/doc';
 
 const COMMON = {
   originX: 'center',
@@ -34,6 +42,12 @@ export async function createFabricObjectAsync(el: Element): Promise<FabricObject
     applyElement(obj, el);
   } else if (el.type === 'image') {
     const img = await FabricImage.fromURL(el.src, { crossOrigin: 'anonymous' });
+    img.set({ ...COMMON });
+    applyElement(img, el);
+    obj = img;
+  } else if (el.type === 'document') {
+    const pageSrc = el.pages[el.currentPageIndex] || el.pages[0] || '';
+    const img = await FabricImage.fromURL(pageSrc, { crossOrigin: 'anonymous' });
     img.set({ ...COMMON });
     applyElement(img, el);
     obj = img;
@@ -65,9 +79,9 @@ export function createFabricObject(el: Element): FabricObject {
     obj = new Rect({ ...COMMON, width: el.w, height: el.h, fill: '#374151' });
   } else if (el.type === 'svg') {
     obj = new Rect({ ...COMMON, width: el.w, height: el.h, fill: el.fill });
-  } else if (el.shape === 'ellipse') {
+  } else if (el.type === 'shape' && el.shape === 'ellipse') {
     obj = new Ellipse({ ...COMMON });
-  } else if (el.shape === 'triangle') {
+  } else if (el.type === 'shape' && el.shape === 'triangle') {
     obj = new Triangle({ ...COMMON });
   } else {
     obj = new Rect({ ...COMMON });
@@ -97,12 +111,26 @@ export function applyElement(obj: FabricObject, el: Element): void {
     applyText(obj as Textbox, el, common);
   } else if (el.type === 'image') {
     applyImage(obj, el, common);
+  } else if (el.type === 'document') {
+    applyDocument(obj, el, common);
   } else if (el.type === 'svg') {
     applySvg(obj, el, common);
-  } else {
+  } else if (el.type === 'shape') {
     applyShape(obj, el, common);
   }
   obj.setCoords();
+}
+
+function applyDocument(obj: FabricObject, el: DocumentElement, common: object) {
+  const scaleX = el.w / (obj.width || 1);
+  const scaleY = el.h / (obj.height || 1);
+  obj.set({
+    ...common,
+    left: el.x + el.w / 2,
+    top: el.y + el.h / 2,
+    scaleX,
+    scaleY,
+  });
 }
 
 function applyShape(obj: FabricObject, el: ShapeElement, common: object) {

@@ -79,7 +79,15 @@ export interface SvgElement extends BaseElement {
   strokeWidth: number;
 }
 
-export type Element = ShapeElement | TextElement | ImageElement | SvgElement;
+export interface DocumentElement extends BaseElement {
+  type: 'document';
+  fileName: string;
+  fileType: 'pdf' | 'docx' | 'md' | 'txt';
+  pages: string[];
+  currentPageIndex: number;
+}
+
+export type Element = ShapeElement | TextElement | ImageElement | SvgElement | DocumentElement;
 export type ElementType = Element['type'];
 
 export interface Page {
