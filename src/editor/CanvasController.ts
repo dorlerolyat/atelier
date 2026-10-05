@@ -1,4 +1,4 @@
-import { ActiveSelection, Canvas, InteractiveFabricObject, Point, Rect, type FabricObject, type Textbox } from 'fabric';
+import { ActiveSelection, Canvas, InteractiveFabricObject, Point, Rect, Shadow, Text, type FabricObject, type Textbox } from 'fabric';
 import type { DocumentElement, Element, ElementPatch } from '@/model/doc';
 import { applyElement, createFabricObject, createFabricObjectAsync, readElementPatch } from './fabricAdapter';
 import { SnapGuideController } from './snapping';
@@ -33,6 +33,7 @@ export class CanvasController {
   private objects = new Map<string, FabricObject>();
   private ids = new WeakMap<FabricObject, string>();
   private applied = new Map<string, Element>();
+  private pageCardObjects: FabricObject[] = [];
   private pageSize = { w: 0, h: 0 };
   private viewSize = { w: 0, h: 0 };
   /** While true, the zoom follows the container size. Cleared by manual zoom. */
@@ -104,7 +105,60 @@ export class CanvasController {
       });
       if (this.autoFit) this.fit();
     }
-    this.canvas.backgroundColor = page.background;
+
+    const isDocWorkspace = pageH > 1150;
+    const singlePageHeight = 1080;
+    const pageGap = 40;
+
+    // Clear previous background page cards
+    for (const bgObj of this.pageCardObjects) {
+      this.canvas.remove(bgObj);
+    }
+    this.pageCardObjects = [];
+
+    if (isDocWorkspace) {
+      this.canvas.backgroundColor = '#0f172a'; // Dark slate canvas desk
+      const numDocPages = Math.max(1, Math.ceil((pageH + pageGap) / (singlePageHeight + pageGap)));
+
+      for (let i = 0; i < numDocPages; i++) {
+        const topY = i * (singlePageHeight + pageGap);
+        const card = new Rect({
+          left: pageW / 2,
+          top: topY + singlePageHeight / 2,
+          width: pageW,
+          height: singlePageHeight,
+          fill: page.background || '#FFFFFF',
+          stroke: '#cbd5e1',
+          strokeWidth: 1,
+          rx: 4,
+          ry: 4,
+          shadow: new Shadow({ color: 'rgba(0,0,0,0.25)', blur: 16, offsetY: 4 }),
+          selectable: false,
+          evented: false,
+          originX: 'center',
+          originY: 'center',
+        });
+        const label = new Text(`Page ${i + 1}`, {
+          left: pageW - 40,
+          top: topY + singlePageHeight - 24,
+          fontSize: 11,
+          fontFamily: 'system-ui, sans-serif',
+          fontWeight: 600,
+          fill: '#94a3b8',
+          selectable: false,
+          evented: false,
+          originX: 'right',
+          originY: 'bottom',
+        });
+        this.pageCardObjects.push(card, label);
+        this.canvas.add(card);
+        this.canvas.add(label);
+        this.canvas.sendObjectToBack(card);
+        this.canvas.sendObjectToBack(label);
+      }
+    } else {
+      this.canvas.backgroundColor = page.background;
+    }
 
     // Objects inside a multi-selection have group-relative coordinates. Dissolve it so
     // we can write absolute values; the selection is restored at the end.
