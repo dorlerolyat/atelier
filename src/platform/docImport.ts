@@ -60,9 +60,9 @@ export function parseMarkdownToDocumentPage(
   const pageContentBlocks: Map<number, string[]> = new Map();
   let pageIndex = 0;
   let currentYOnPage = 0;
-  const contentWidth = pageWidth - 110; // 700px width
-  const marginX = 55; // 55px margin left & right
-  const maxPageContentHeight = 820; // Max vertical content height per page card (leaving 180px bottom margin)
+  const contentWidth = pageWidth - 140; // 670px width (70px margins left & right)
+  const marginX = 70;
+  const maxPageContentHeight = 800; // Max vertical content height per page card (leaving 200px bottom margin)
 
   function appendTextToPage(text: string, neededHeight: number) {
     if (currentYOnPage > 0 && currentYOnPage + neededHeight > maxPageContentHeight) {
@@ -83,7 +83,7 @@ export function parseMarkdownToDocumentPage(
       if (!cleanText) continue;
 
       const fontSize = token.depth === 1 ? 32 : token.depth === 2 ? 24 : 20;
-      const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.62)));
+      const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.53)));
       const linesCount = Math.max(1, Math.ceil(cleanText.length / charsPerLine));
       const h = Math.ceil(linesCount * fontSize * 1.3) + 20;
 
@@ -94,7 +94,7 @@ export function parseMarkdownToDocumentPage(
       if (!cleanText) continue;
 
       const fontSize = 18;
-      const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.62)));
+      const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.53)));
       const linesCount = Math.max(1, Math.ceil(cleanText.length / charsPerLine));
       const h = Math.ceil(linesCount * fontSize * 1.45) + 16;
 
@@ -106,7 +106,7 @@ export function parseMarkdownToDocumentPage(
 
         const fontSize = 18;
         const fullText = `• ${cleanText}`;
-        const charsPerLine = Math.max(25, Math.floor((contentWidth - 20) / (fontSize * 0.62)));
+        const charsPerLine = Math.max(25, Math.floor((contentWidth - 20) / (fontSize * 0.53)));
         const linesCount = Math.max(1, Math.ceil(fullText.length / charsPerLine));
         const h = Math.ceil(linesCount * fontSize * 1.4) + 10;
 
@@ -188,9 +188,9 @@ export async function parseDocxToDocumentPage(
   const pageContentBlocks: Map<number, string[]> = new Map();
   let pageIndex = 0;
   let currentYOnPage = 0;
-  const contentWidth = pageWidth - 110; // 700px width
-  const marginX = 55; // 55px margin left & right
-  const maxPageContentHeight = 820; // Max vertical content height per page card (leaving 180px bottom margin)
+  const contentWidth = pageWidth - 140; // 670px width (70px margins left & right)
+  const marginX = 70;
+  const maxPageContentHeight = 800; // Max vertical content height per page card (leaving 200px bottom margin)
 
   function appendTextToPage(text: string, neededHeight: number) {
     if (currentYOnPage > 0 && currentYOnPage + neededHeight > maxPageContentHeight) {
@@ -215,7 +215,7 @@ export async function parseDocxToDocumentPage(
 
     if (tagName === 'h1' || tagName === 'h2' || tagName === 'h3') {
       const fontSize = tagName === 'h1' ? 32 : tagName === 'h2' ? 24 : 20;
-      const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.62)));
+      const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.53)));
       const linesCount = Math.max(1, Math.ceil(text.length / charsPerLine));
       const h = Math.ceil(linesCount * fontSize * 1.3) + 20;
 
@@ -223,7 +223,7 @@ export async function parseDocxToDocumentPage(
       appendTextToPage(formattedHeading, h);
     } else if (tagName === 'p') {
       const fontSize = 18;
-      const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.62)));
+      const charsPerLine = Math.max(25, Math.floor(contentWidth / (fontSize * 0.53)));
       const linesCount = Math.max(1, Math.ceil(text.length / charsPerLine));
       const h = Math.ceil(linesCount * fontSize * 1.45) + 16;
 
@@ -233,7 +233,7 @@ export async function parseDocxToDocumentPage(
       for (const li of lis) {
         const liText = `• ${li.textContent?.trim() || ''}`;
         const fontSize = 18;
-        const charsPerLine = Math.max(25, Math.floor((contentWidth - 20) / (fontSize * 0.62)));
+        const charsPerLine = Math.max(25, Math.floor((contentWidth - 20) / (fontSize * 0.53)));
         const linesCount = Math.max(1, Math.ceil(liText.length / charsPerLine));
         const h = Math.ceil(linesCount * fontSize * 1.4) + 10;
 

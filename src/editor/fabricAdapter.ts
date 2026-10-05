@@ -154,6 +154,8 @@ function applyShape(obj: FabricObject, el: ShapeElement, common: object) {
 function applyText(obj: Textbox, el: TextElement, common: object) {
   const props: Partial<Textbox> = {
     ...common,
+    objectCaching: false,
+    padding: 8,
     width: el.w,
     fontFamily: el.fontFamily,
     fontSize: el.fontSize,
