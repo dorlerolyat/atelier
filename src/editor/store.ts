@@ -117,7 +117,10 @@ export const useEditor = create<EditorState>()((set, get) => ({
       nextPast = [...past, { patches, inverse, key, at: now }].slice(-HISTORY_LIMIT);
     }
     const updatedDoc = { ...next, updatedAt: now };
-    set({ doc: updatedDoc, past: nextPast, future: [] });
+    const nextActivePageId = updatedDoc.pages.some((p) => p.id === activePageId)
+      ? activePageId
+      : (updatedDoc.pages[0]?.id ?? null);
+    set({ doc: updatedDoc, activePageId: nextActivePageId, past: nextPast, future: [] });
     void saveDocToDB(updatedDoc);
   },
 
@@ -126,11 +129,15 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const entry = past[past.length - 1];
     if (!doc || !entry) return;
     const next = applyPatches(doc, entry.inverse);
+    const nextActivePageId = next.pages.some((p) => p.id === activePageId)
+      ? activePageId
+      : (next.pages[0]?.id ?? null);
     set({
       doc: next,
+      activePageId: nextActivePageId,
       past: past.slice(0, -1),
       future: [...future, entry],
-      selection: pruneSelection(next, activePageId, selection),
+      selection: pruneSelection(next, nextActivePageId, selection),
     });
   },
 
@@ -139,11 +146,15 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const entry = future[future.length - 1];
     if (!doc || !entry) return;
     const next = applyPatches(doc, entry.patches);
+    const nextActivePageId = next.pages.some((p) => p.id === activePageId)
+      ? activePageId
+      : (next.pages[0]?.id ?? null);
     set({
       doc: next,
+      activePageId: nextActivePageId,
       past: [...past, { ...entry, key: undefined }],
       future: future.slice(0, -1),
-      selection: pruneSelection(next, activePageId, selection),
+      selection: pruneSelection(next, nextActivePageId, selection),
     });
   },
 

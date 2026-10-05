@@ -22,6 +22,8 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
   const [endPage, setEndPage] = useState<number>(50);
   const [importing, setImporting] = useState<boolean>(false);
 
+  const setActivePage = useEditor((s) => s.setActivePage);
+
   if (!file || !doc) return null;
 
   const fileName = file.name;
@@ -50,6 +52,7 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
         }
 
         if (generatedPages.length > 0) {
+          const firstPageId = generatedPages[0]?.id;
           commit((d) => {
             if (d.pages.length === 1 && d.pages[0]?.elements.length === 0) {
               d.pages = generatedPages;
@@ -57,6 +60,9 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
               d.pages.push(...generatedPages);
             }
           });
+          if (firstPageId) {
+            setActivePage(firstPageId);
+          }
         }
       }
       onClose();
@@ -165,6 +171,7 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
           </button>
           <button
             type="button"
+            data-testid="submit-import-doc"
             disabled={importing}
             onClick={() => void handleImport()}
             className="flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2 text-xs font-semibold text-white shadow-lg transition hover:bg-brand-500 disabled:opacity-50"
