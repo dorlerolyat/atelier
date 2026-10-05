@@ -69,15 +69,23 @@ export async function runExport(doc: Doc, controller: CanvasController, options:
     });
 
     for (let i = 0; i < targetPages.length; i++) {
-      if (i > 0) pdf.addPage([doc.width, doc.height], doc.width >= doc.height ? 'landscape' : 'portrait');
+      const pageTarget = targetPages[i]!;
+      const pW = pageTarget.width ?? doc.width;
+      const pH = pageTarget.height ?? doc.height;
 
-      // Export canvas page to PNG data URL at selected scale
+      if (i > 0) pdf.addPage([pW, pH], pW >= pH ? 'landscape' : 'portrait');
+
+      // Export canvas page to PNG data URL at selected scale cropped to page boundary
       const dataUrl = controller.canvas.toDataURL({
+        left: 0,
+        top: 0,
+        width: pW,
+        height: pH,
         format: 'png',
         multiplier: options.scale,
       });
 
-      pdf.addImage(dataUrl, 'PNG', 0, 0, doc.width, doc.height);
+      pdf.addImage(dataUrl, 'PNG', 0, 0, pW, pH);
     }
 
     const pdfBlob = pdf.output('blob');
@@ -87,7 +95,15 @@ export async function runExport(doc: Doc, controller: CanvasController, options:
 
   // PNG / JPG Raster Exports
   if (targetPages.length === 1) {
+    const pageTarget = targetPages[0]!;
+    const pW = pageTarget.width ?? doc.width;
+    const pH = pageTarget.height ?? doc.height;
+
     const dataUrl = controller.canvas.toDataURL({
+      left: 0,
+      top: 0,
+      width: pW,
+      height: pH,
       format: options.format === 'jpg' ? 'jpeg' : 'png',
       quality: options.jpgQuality,
       multiplier: options.scale,
@@ -99,7 +115,15 @@ export async function runExport(doc: Doc, controller: CanvasController, options:
     // Batch Raster ZIP Export
     const zipEntries: Record<string, Uint8Array> = {};
     for (let i = 0; i < targetPages.length; i++) {
+      const pageTarget = targetPages[i]!;
+      const pW = pageTarget.width ?? doc.width;
+      const pH = pageTarget.height ?? doc.height;
+
       const dataUrl = controller.canvas.toDataURL({
+        left: 0,
+        top: 0,
+        width: pW,
+        height: pH,
         format: options.format === 'jpg' ? 'jpeg' : 'png',
         quality: options.jpgQuality,
         multiplier: options.scale,

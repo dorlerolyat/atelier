@@ -107,8 +107,14 @@ export class CanvasController {
     });
 
     this.unsubscribe = useEditor.subscribe((s, prev) => {
-      if (s.doc !== prev.doc || s.activePageId !== prev.activePageId) this.reconcile();
-      else if (s.selection !== prev.selection) this.syncSelectionToCanvas();
+      if (s.doc !== prev.doc || s.activePageId !== prev.activePageId) {
+        this.reconcile();
+        if (s.activePageId !== prev.activePageId) {
+          this.fit();
+        }
+      } else if (s.selection !== prev.selection) {
+        this.syncSelectionToCanvas();
+      }
     });
     this.reconcile();
   }
@@ -116,7 +122,6 @@ export class CanvasController {
   getFabricObject(id: string): FabricObject | undefined {
     return this.objects.get(id);
   }
-
 
   dispose(): void {
     this.unsubscribe();
@@ -136,21 +141,26 @@ export class CanvasController {
 
     const isDocWorkspace = pageH > 1150;
 
-    if (pageW !== this.pageSize.w || pageH !== this.pageSize.h) {
+    const pageChanged = pageW !== this.pageSize.w || pageH !== this.pageSize.h;
+    if (pageChanged) {
       this.pageSize = { w: pageW, h: pageH };
-      if (isDocWorkspace) {
-        this.canvas.clipPath = undefined;
-      } else {
-        this.canvas.clipPath = new Rect({
-          left: 0,
-          top: 0,
-          width: pageW,
-          height: pageH,
-          originX: 'left',
-          originY: 'top',
-        });
-      }
-      if (this.autoFit) this.fit();
+    }
+
+    if (isDocWorkspace) {
+      this.canvas.clipPath = undefined;
+    } else {
+      this.canvas.clipPath = new Rect({
+        left: 0,
+        top: 0,
+        width: pageW,
+        height: pageH,
+        originX: 'left',
+        originY: 'top',
+      });
+    }
+
+    if (pageChanged && this.autoFit) {
+      this.fit();
     }
 
     const singlePageHeight = 1080;
@@ -162,8 +172,10 @@ export class CanvasController {
     }
     this.pageCardObjects = [];
 
+    // Always use dark slate canvas desk background
+    this.canvas.backgroundColor = '#0f172a';
+
     if (isDocWorkspace) {
-      this.canvas.backgroundColor = '#0f172a'; // Dark slate canvas desk
       const numDocPages = Math.max(1, Math.ceil((pageH + pageGap) / (singlePageHeight + pageGap)));
 
       for (let i = 0; i < numDocPages; i++) {
@@ -178,7 +190,7 @@ export class CanvasController {
           strokeWidth: 1,
           rx: 4,
           ry: 4,
-          shadow: new Shadow({ color: 'rgba(0,0,0,0.25)', blur: 16, offsetY: 4 }),
+          shadow: new Shadow({ color: 'rgba(0,0,0,0.35)', blur: 16, offsetY: 4 }),
           selectable: false,
           evented: false,
           originX: 'center',
@@ -200,12 +212,52 @@ export class CanvasController {
         this.canvas.add(card);
         this.canvas.add(label);
       }
-      this.pageCardObjects.forEach((bgObj, idx) => {
-        this.canvas.moveObjectTo(bgObj, idx);
-      });
     } else {
-      this.canvas.backgroundColor = page.background;
+      // Single Page Paper Card representation
+      const currentIndex = doc.pages.findIndex((p) => p.id === page.id);
+      const pageNameLabel = page.name
+        ? `${page.name} (${pageW} × ${pageH} px)`
+        : `Page ${currentIndex + 1} (${pageW} × ${pageH} px)`;
+
+      const card = new Rect({
+        left: 0,
+        top: 0,
+        width: pageW,
+        height: pageH,
+        fill: page.background || '#FFFFFF',
+        stroke: '#334155',
+        strokeWidth: 1,
+        rx: 4,
+        ry: 4,
+        shadow: new Shadow({ color: 'rgba(0,0,0,0.4)', blur: 24, offsetY: 6 }),
+        selectable: false,
+        evented: false,
+        originX: 'left',
+        originY: 'top',
+      });
+
+      const label = new Text(pageNameLabel, {
+        left: 0,
+        top: -24,
+        fontSize: 12,
+        fontFamily: 'system-ui, sans-serif',
+        fontWeight: 600,
+        fill: '#94a3b8',
+        selectable: false,
+        evented: false,
+        originX: 'left',
+        originY: 'bottom',
+      });
+
+      this.pageCardObjects.push(card, label);
+      this.canvas.add(card);
+      this.canvas.add(label);
     }
+
+    this.pageCardObjects.forEach((bgObj, idx) => {
+      this.canvas.moveObjectTo(bgObj, idx);
+    });
+
 
     // Objects inside a multi-selection have group-relative coordinates. Dissolve it so
     // we can write absolute values; the selection is restored at the end.
