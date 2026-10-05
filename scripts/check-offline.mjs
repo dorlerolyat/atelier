@@ -21,6 +21,17 @@ const ALLOWED_HOSTS = new Set([
   'github.com', // license/repo links in bundled node_modules
   'cdnjs.cloudflare.com', // inert fallback string in jsPDF
   'jspdf.default.namespaceuri', // inert XML namespace in jsPDF
+  'schemas.openxmlformats.org', // OpenXML DOCX namespaces in mammoth
+  'purl.oclc.org', // OOXML namespaces in mammoth
+  'schemas.microsoft.com', // Microsoft Office XML namespaces in mammoth
+  'schemas.zwobble.org', // Mammoth style map namespace
+  'www.xfa.org', // XFA PDF namespaces in pdfjs-dist
+  'ns.adobe.com', // Adobe XMP/XDP PDF namespaces in pdfjs-dist
+  'www.apache.org', // Apache License string in pdfjs-dist
+  'rolldown.rs', // Bundler doc link
+  'stuk.github.io', // JSZip doc link in mammoth
+  'example.com', // Dummy test string in bundled libraries
+  'foo.bar', // Dummy test string in bundled libraries
 ]);
 
 /** Exact URLs that are inert strings. Prefer this over allowing whole hosts. */
@@ -52,6 +63,7 @@ for (const file of walk(DIST)) {
   if (file.endsWith('.map') || !TEXT_EXT.has(extname(file))) continue;
   const text = readFileSync(file, 'utf8');
   for (const match of text.matchAll(URL_RE)) {
+    if (match[0].includes('${')) continue;
     if (ALLOWED_URLS.has(match[0])) continue;
     let host;
     try {

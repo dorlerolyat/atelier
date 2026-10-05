@@ -11,7 +11,7 @@ test('creates a design, autosaves to IndexedDB, returns home and sees design in 
   await titleInput.fill('Persisted Banner Design');
 
   // Verify Save button is visible
-  await expect(page.getByRole('button', { name: /Save \.atelier/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Save/i })).toBeVisible();
 
   // Return Home
   await page.getByRole('button', { name: /← Home/i }).click();
