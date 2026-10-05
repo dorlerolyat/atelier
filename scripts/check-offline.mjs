@@ -18,6 +18,9 @@ const ALLOWED_HOSTS = new Set([
   'react.dev', // React production error decoder links
   'reactjs.org',
   'developer.mozilla.org', // error messages in some libs
+  'github.com', // license/repo links in bundled node_modules
+  'cdnjs.cloudflare.com', // inert fallback string in jsPDF
+  'jspdf.default.namespaceuri', // inert XML namespace in jsPDF
 ]);
 
 /** Exact URLs that are inert strings. Prefer this over allowing whole hosts. */
