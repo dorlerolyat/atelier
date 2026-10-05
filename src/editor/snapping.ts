@@ -11,7 +11,7 @@ export class SnapGuideController {
    * Evaluates snap targets for an object being moved on the canvas.
    * Snaps the object position when within SNAP_THRESHOLD and draws guide lines.
    */
-  handleObjectMoving(target: FabricObject, doc: Doc, page: Page, canvas: Canvas): void {
+  handleObjectMoving(target: FabricObject, doc: Doc, page: Page, canvas: Canvas, targetId?: string): void {
     this.clearGuides(canvas);
     if (target.type === 'activeSelection') return;
 
@@ -30,15 +30,15 @@ export class SnapGuideController {
     const objBottom = objY + objH / 2;
 
     // Collect Vertical (X) & Horizontal (Y) targets from Page & other Elements
-    const snapXTargets: number[] = [0, doc.width / 2, doc.width];
-    const snapYTargets: number[] = [0, doc.height / 2, doc.height];
+    const pageW = page.width ?? doc.width;
+    const pageH = page.height ?? doc.height;
+    const snapXTargets: number[] = [0, pageW / 2, pageW];
+    const snapYTargets: number[] = [0, pageH / 2, pageH];
 
     for (const el of page.elements) {
-      if (el.locked || el.hidden) continue;
+      if (el.locked || el.hidden || el.id === targetId) continue;
       const elCenterX = el.x + el.w / 2;
       const elCenterY = el.y + el.h / 2;
-      // Skip target itself
-      if (Math.abs(elCenterX - objCenterX) < 1 && Math.abs(elCenterY - objCenterY) < 1) continue;
 
       snapXTargets.push(el.x, elCenterX, el.x + el.w);
       snapYTargets.push(el.y, elCenterY, el.y + el.h);
@@ -51,15 +51,15 @@ export class SnapGuideController {
     for (const targetX of snapXTargets) {
       if (Math.abs(objCenterX - targetX) < SNAP_THRESHOLD) {
         snappedX = targetX;
-        this.drawVerticalGuide(targetX, doc.height, canvas);
+        this.drawVerticalGuide(targetX, pageH, canvas);
         break;
       } else if (Math.abs(objLeft - targetX) < SNAP_THRESHOLD) {
         snappedX = targetX + objW / 2;
-        this.drawVerticalGuide(targetX, doc.height, canvas);
+        this.drawVerticalGuide(targetX, pageH, canvas);
         break;
       } else if (Math.abs(objRight - targetX) < SNAP_THRESHOLD) {
         snappedX = targetX - objW / 2;
-        this.drawVerticalGuide(targetX, doc.height, canvas);
+        this.drawVerticalGuide(targetX, pageH, canvas);
         break;
       }
     }
@@ -68,15 +68,15 @@ export class SnapGuideController {
     for (const targetY of snapYTargets) {
       if (Math.abs(objCenterY - targetY) < SNAP_THRESHOLD) {
         snappedY = targetY;
-        this.drawHorizontalGuide(targetY, doc.width, canvas);
+        this.drawHorizontalGuide(targetY, pageW, canvas);
         break;
       } else if (Math.abs(objTop - targetY) < SNAP_THRESHOLD) {
         snappedY = targetY + objH / 2;
-        this.drawHorizontalGuide(targetY, doc.height, canvas);
+        this.drawHorizontalGuide(targetY, pageW, canvas);
         break;
       } else if (Math.abs(objBottom - targetY) < SNAP_THRESHOLD) {
         snappedY = targetY - objH / 2;
-        this.drawHorizontalGuide(targetY, doc.height, canvas);
+        this.drawHorizontalGuide(targetY, pageW, canvas);
         break;
       }
     }

@@ -16,6 +16,34 @@ interface HistoryEntry {
 
 const HISTORY_LIMIT = 200;
 const COALESCE_MS = 600;
+/** Docs can hold large base64 images, so batch rapid edits into one IndexedDB write. */
+const SAVE_DEBOUNCE_MS = 500;
+
+let pendingSave: Doc | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleSave(doc: Doc): void {
+  pendingSave = doc;
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, SAVE_DEBOUNCE_MS);
+}
+
+/** Write any pending doc to IndexedDB immediately. */
+export function flushSave(): void {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  if (!pendingSave) return;
+  const doc = pendingSave;
+  pendingSave = null;
+  void saveDocToDB(doc);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushSave);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushSave();
+  });
+}
 
 export interface EditorState {
   doc: Doc | null;
@@ -92,10 +120,14 @@ export const useEditor = create<EditorState>()((set, get) => ({
   clipboard: [],
 
   openDoc: (doc) => {
+    flushSave();
     set({ doc, activePageId: doc.pages[0]?.id ?? null, selection: [], past: [], future: [] });
     void saveDocToDB(doc);
   },
-  closeDoc: () => set({ doc: null, activePageId: null, selection: [], past: [], future: [] }),
+  closeDoc: () => {
+    flushSave();
+    set({ doc: null, activePageId: null, selection: [], past: [], future: [] });
+  },
 
   commit: (recipe, key) => {
     const { doc, activePageId, past } = get();
@@ -121,7 +153,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       ? activePageId
       : (updatedDoc.pages[0]?.id ?? null);
     set({ doc: updatedDoc, activePageId: nextActivePageId, past: nextPast, future: [] });
-    void saveDocToDB(updatedDoc);
+    scheduleSave(updatedDoc);
   },
 
   undo: () => {
@@ -139,6 +171,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       future: [...future, entry],
       selection: pruneSelection(next, nextActivePageId, selection),
     });
+    scheduleSave(next);
   },
 
   redo: () => {
@@ -156,6 +189,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       future: future.slice(0, -1),
       selection: pruneSelection(next, nextActivePageId, selection),
     });
+    scheduleSave(next);
   },
 
   setTitle: (title) => get().commit((doc) => void (doc.title = title), 'title'),

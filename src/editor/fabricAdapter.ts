@@ -175,6 +175,8 @@ function applyText(obj: Textbox, el: TextElement, common: object) {
   obj.set({ left: el.x + el.w / 2, top: el.y + obj.height / 2 });
 }
 
+const appliedFilterKeys = new WeakMap<FabricObject, string>();
+
 function applyImage(obj: FabricObject, el: ImageElement, common: object) {
   const pos = { left: el.x + el.w / 2, top: el.y + el.h / 2 };
   obj.set({
@@ -192,7 +194,12 @@ function applyImage(obj: FabricObject, el: ImageElement, common: object) {
       scaleY: el.h / nativeH,
     });
 
-    // Apply image filters
+    // applyFilters() re-rasterizes the whole image, so skip it when filters are unchanged.
+    const f = el.filters;
+    const filterKey = `${f.brightness}|${f.contrast}|${f.saturation}|${f.blur}`;
+    if (appliedFilterKeys.get(obj) === filterKey) return;
+    appliedFilterKeys.set(obj, filterKey);
+
     const filterList: filters.BaseFilter<string>[] = [];
     if (el.filters.brightness !== 0) {
       filterList.push(new filters.Brightness({ brightness: el.filters.brightness }));

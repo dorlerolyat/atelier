@@ -1,7 +1,13 @@
-import jsPDF from 'jspdf';
+import { StaticCanvas } from 'fabric';
 import { strToU8, zipSync } from 'fflate';
-import type { Doc } from '@/model/doc';
-import { CanvasController } from '@/editor/CanvasController';
+import type { Doc, Page } from '@/model/doc';
+import {
+  DOC_PAGE_GAP,
+  DOC_PAGE_HEIGHT,
+  DOC_WORKSPACE_MIN_HEIGHT,
+  type CanvasController,
+} from '@/editor/CanvasController';
+import { createFabricObjectAsync } from '@/editor/fabricAdapter';
 
 export type ExportFormat = 'png' | 'jpg' | 'svg' | 'pdf';
 
@@ -13,6 +19,14 @@ export interface ExportOptions {
   includeBleed: boolean; // Bleed margin for print
   pageScope: 'current' | 'all';
   currentPageId: string;
+}
+
+/** One output sheet: a rectangle of a page, in page coordinates. */
+interface Sheet {
+  canvas: StaticCanvas;
+  top: number;
+  width: number;
+  height: number;
 }
 
 /**
@@ -29,112 +43,108 @@ function downloadBlob(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
+function canvasToBlob(el: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+  return new Promise((resolve, reject) =>
+    el.toBlob((b) => (b ? resolve(b) : reject(new Error('Failed to encode image'))), type, quality),
+  );
+}
+
+function slug(name: string, fallback: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || fallback;
+}
+
+/**
+ * Renders a page into an offscreen canvas, independent of the editor viewport,
+ * selection, and page chrome. Tall document workspaces are split into sheets.
+ */
+async function renderPage(doc: Doc, page: Page, transparent: boolean): Promise<Sheet[]> {
+  const width = page.width ?? doc.width;
+  const height = page.height ?? doc.height;
+  const canvas = new StaticCanvas(undefined, {
+    width,
+    height,
+    backgroundColor: transparent ? undefined : page.background,
+    renderOnAddRemove: false,
+    enableRetinaScaling: false,
+  });
+  const objects = await Promise.all(page.elements.filter((e) => !e.hidden).map((e) => createFabricObjectAsync(e)));
+  canvas.add(...objects);
+  canvas.renderAll();
+
+  if (height <= DOC_WORKSPACE_MIN_HEIGHT) return [{ canvas, top: 0, width, height }];
+  const sheets: Sheet[] = [];
+  for (let top = 0; top < height; top += DOC_PAGE_HEIGHT + DOC_PAGE_GAP) {
+    sheets.push({ canvas, top, width, height: Math.min(DOC_PAGE_HEIGHT, height - top) });
+  }
+  return sheets;
+}
+
+function rasterize(sheet: Sheet, scale: number): HTMLCanvasElement {
+  return sheet.canvas.toCanvasElement(scale, { left: 0, top: sheet.top, width: sheet.width, height: sheet.height });
+}
+
 /**
  * Main export coordinator supporting PNG, JPG, SVG, PDF, and Multi-page ZIP archives.
  */
-export async function runExport(doc: Doc, controller: CanvasController, options: ExportOptions): Promise<void> {
+export async function runExport(doc: Doc, _controller: CanvasController, options: ExportOptions): Promise<void> {
   const targetPages =
     options.pageScope === 'all'
       ? doc.pages
       : doc.pages.filter((p) => p.id === options.currentPageId || (!options.currentPageId && p === doc.pages[0]));
 
-  const sanitizeName = (doc.title || 'design').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const name = slug(doc.title || '', 'design');
+  // Transparency only makes sense for PNG (and SVG, which has no background by default).
+  const transparent = options.transparent && options.format === 'png';
 
-  if (options.format === 'svg') {
-    if (targetPages.length === 1) {
-      const svgString = controller.canvas.toSVG();
-      const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-      downloadBlob(blob, `${sanitizeName}-page-1.svg`);
-    } else {
-      // Batch SVG ZIP
-      const zipEntries: Record<string, Uint8Array> = {};
-      for (let i = 0; i < targetPages.length; i++) {
-        // Render each page into SVG
-        const svgString = controller.canvas.toSVG();
-        zipEntries[`${sanitizeName}-page-${i + 1}.svg`] = strToU8(svgString);
+  const sheets: Sheet[] = [];
+  const canvases: StaticCanvas[] = [];
+  for (const page of targetPages) {
+    const pageSheets = await renderPage(doc, page, transparent);
+    sheets.push(...pageSheets);
+    if (pageSheets[0]) canvases.push(pageSheets[0].canvas);
+  }
+
+  try {
+    if (options.format === 'svg') {
+      // SVG is exported per page (vector output can't be cropped into sheets cleanly).
+      const svgs = canvases.map((c) => c.toSVG());
+      if (svgs.length === 1) {
+        downloadBlob(new Blob([svgs[0]!], { type: 'image/svg+xml;charset=utf-8' }), `${name}.svg`);
+      } else {
+        const entries = Object.fromEntries(svgs.map((svg, i) => [`${name}-page-${i + 1}.svg`, strToU8(svg)]));
+        downloadBlob(new Blob([zipSync(entries)], { type: 'application/zip' }), `${name}-svg-pages.zip`);
       }
-      const zipBytes = zipSync(zipEntries);
-      const blob = new Blob([zipBytes], { type: 'application/zip' });
-      downloadBlob(blob, `${sanitizeName}-svg-pages.zip`);
+      return;
     }
-    return;
-  }
 
-  if (options.format === 'pdf') {
-    // PDF Export via jsPDF
-    const pdf = new jsPDF({
-      orientation: doc.width >= doc.height ? 'landscape' : 'portrait',
-      unit: 'pt',
-      format: [doc.width, doc.height],
-    });
-
-    for (let i = 0; i < targetPages.length; i++) {
-      const pageTarget = targetPages[i]!;
-      const pW = pageTarget.width ?? doc.width;
-      const pH = pageTarget.height ?? doc.height;
-
-      if (i > 0) pdf.addPage([pW, pH], pW >= pH ? 'landscape' : 'portrait');
-
-      // Export canvas page to PNG data URL at selected scale cropped to page boundary
-      const dataUrl = controller.canvas.toDataURL({
-        left: 0,
-        top: 0,
-        width: pW,
-        height: pH,
-        format: 'png',
-        multiplier: options.scale,
+    if (options.format === 'pdf') {
+      const { default: jsPDF } = await import('jspdf');
+      const first = sheets[0]!;
+      const orient = (w: number, h: number) => (w >= h ? 'landscape' : 'portrait');
+      const pdf = new jsPDF({ orientation: orient(first.width, first.height), unit: 'pt', format: [first.width, first.height] });
+      sheets.forEach((sheet, i) => {
+        if (i > 0) pdf.addPage([sheet.width, sheet.height], orient(sheet.width, sheet.height));
+        pdf.addImage(rasterize(sheet, options.scale), 'PNG', 0, 0, sheet.width, sheet.height);
       });
-
-      pdf.addImage(dataUrl, 'PNG', 0, 0, pW, pH);
+      downloadBlob(pdf.output('blob'), `${name}.pdf`);
+      return;
     }
 
-    const pdfBlob = pdf.output('blob');
-    downloadBlob(pdfBlob, `${sanitizeName}.pdf`);
-    return;
-  }
-
-  // PNG / JPG Raster Exports
-  if (targetPages.length === 1) {
-    const pageTarget = targetPages[0]!;
-    const pW = pageTarget.width ?? doc.width;
-    const pH = pageTarget.height ?? doc.height;
-
-    const dataUrl = controller.canvas.toDataURL({
-      left: 0,
-      top: 0,
-      width: pW,
-      height: pH,
-      format: options.format === 'jpg' ? 'jpeg' : 'png',
-      quality: options.jpgQuality,
-      multiplier: options.scale,
-    });
-    const res = await fetch(dataUrl);
-    const blob = await res.blob();
-    downloadBlob(blob, `${sanitizeName}.${options.format}`);
-  } else {
-    // Batch Raster ZIP Export
-    const zipEntries: Record<string, Uint8Array> = {};
-    for (let i = 0; i < targetPages.length; i++) {
-      const pageTarget = targetPages[i]!;
-      const pW = pageTarget.width ?? doc.width;
-      const pH = pageTarget.height ?? doc.height;
-
-      const dataUrl = controller.canvas.toDataURL({
-        left: 0,
-        top: 0,
-        width: pW,
-        height: pH,
-        format: options.format === 'jpg' ? 'jpeg' : 'png',
-        quality: options.jpgQuality,
-        multiplier: options.scale,
-      });
-      const res = await fetch(dataUrl);
-      const arrayBuf = await res.arrayBuffer();
-      zipEntries[`${sanitizeName}-page-${i + 1}.${options.format}`] = new Uint8Array(arrayBuf);
+    // PNG / JPG raster exports
+    const mime = options.format === 'jpg' ? 'image/jpeg' : 'image/png';
+    const quality = options.format === 'jpg' ? options.jpgQuality : undefined;
+    if (sheets.length === 1) {
+      downloadBlob(await canvasToBlob(rasterize(sheets[0]!, options.scale), mime, quality), `${name}.${options.format}`);
+      return;
     }
-    const zipBytes = zipSync(zipEntries);
-    const blob = new Blob([zipBytes], { type: 'application/zip' });
-    downloadBlob(blob, `${sanitizeName}-${options.format}-pages.zip`);
+    const entries: Record<string, Uint8Array> = {};
+    for (let i = 0; i < sheets.length; i++) {
+      const blob = await canvasToBlob(rasterize(sheets[i]!, options.scale), mime, quality);
+      entries[`${name}-page-${i + 1}.${options.format}`] = new Uint8Array(await blob.arrayBuffer());
+    }
+    downloadBlob(new Blob([zipSync(entries)], { type: 'application/zip' }), `${name}-${options.format}-pages.zip`);
+  } finally {
+    for (const c of canvases) void c.dispose();
   }
 }
 
@@ -172,19 +182,15 @@ export async function exportSelectedElement(
   const obj = controller.getFabricObject(elementId);
   if (!obj) return;
 
-  const sanitizeName = (name || 'element').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const fileName = slug(name || '', 'element');
   if (format === 'svg') {
-    const svgStr = obj.toSVG();
-    const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
-    downloadBlob(blob, `${sanitizeName}.svg`);
+    const b = obj.getBoundingRect();
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ` +
+      `width="${b.width}" height="${b.height}" viewBox="${b.left} ${b.top} ${b.width} ${b.height}">${obj.toSVG()}</svg>`;
+    downloadBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `${fileName}.svg`);
   } else {
-    const dataUrl = obj.toDataURL({
-      format: 'png',
-      multiplier: scale,
-    });
-    const res = await fetch(dataUrl);
-    const blob = await res.blob();
-    downloadBlob(blob, `${sanitizeName}.png`);
+    const blob = await canvasToBlob(obj.toCanvasElement({ multiplier: scale }), 'image/png');
+    downloadBlob(blob, `${fileName}.png`);
   }
 }
-

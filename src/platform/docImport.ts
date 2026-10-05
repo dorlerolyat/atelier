@@ -1,11 +1,21 @@
-import * as pdfjsLib from 'pdfjs-dist';
-import mammoth from 'mammoth';
 import { lexer } from 'marked';
 import type { DocumentElement, Element, Page } from '@/model/doc';
 import { newId } from '@/model/factory';
 
-// Configure pdfjs worker to local bundled worker
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+// pdfjs and mammoth are large and only needed when importing, so load them on demand.
+let pdfjsPromise: Promise<typeof import('pdfjs-dist')> | null = null;
+function loadPdfjs(): Promise<typeof import('pdfjs-dist')> {
+  pdfjsPromise ??= import('pdfjs-dist').then((lib) => {
+    // Configure pdfjs worker to local bundled worker
+    lib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+    return lib;
+  });
+  return pdfjsPromise;
+}
+
+async function loadMammoth() {
+  return (await import('mammoth')).default;
+}
 
 export interface ImportedDocumentResult {
   pages: Page[];
@@ -199,7 +209,7 @@ export async function parseDocxToDocumentPage(
   startPage = 1,
   endPage = 10000,
 ): Promise<Page> {
-  const result = await mammoth.convertToHtml({ arrayBuffer });
+  const result = await (await loadMammoth()).convertToHtml({ arrayBuffer });
   const html = result.value;
 
   const parser = new DOMParser();
@@ -345,7 +355,7 @@ export async function parsePdfToDocumentPage(
   singlePageHeight = 1080,
   pageGap = 40,
 ): Promise<Page> {
-  const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+  const loadingTask = (await loadPdfjs()).getDocument({ data: arrayBuffer });
   const pdfDoc = await loadingTask.promise;
   const totalDocPages = pdfDoc.numPages;
 
@@ -443,7 +453,7 @@ export async function parseDocumentToContainer(
   if (name.endsWith('.pdf')) {
     fileType = 'pdf';
     const buffer = await file.arrayBuffer();
-    const loadingTask = pdfjsLib.getDocument({ data: buffer });
+    const loadingTask = (await loadPdfjs()).getDocument({ data: buffer });
     const pdfDoc = await loadingTask.promise;
 
     for (let i = 1; i <= pdfDoc.numPages; i++) {

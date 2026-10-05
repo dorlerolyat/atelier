@@ -19,6 +19,11 @@ Object.assign(InteractiveFabricObject.ownDefaults, {
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 8;
 const FIT_PADDING = 48;
+const DESK_COLOR = '#0f172a';
+/** Pages taller than this are shown as a vertically flowing multi-sheet document. */
+export const DOC_WORKSPACE_MIN_HEIGHT = 1150;
+export const DOC_PAGE_HEIGHT = 1080;
+export const DOC_PAGE_GAP = 40;
 
 /**
  * Owns the Fabric canvas and keeps it in sync with the editor store.
@@ -34,6 +39,9 @@ export class CanvasController {
   private ids = new WeakMap<FabricObject, string>();
   private applied = new Map<string, Element>();
   private pageCardObjects: FabricObject[] = [];
+  private chromeKey = '';
+  /** Latest async load per element, so stale loads are discarded. */
+  private loadTokens = new Map<string, number>();
   private pageSize = { w: 0, h: 0 };
   private viewSize = { w: 0, h: 0 };
   /** While true, the zoom follows the container size. Cleared by manual zoom. */
@@ -58,7 +66,7 @@ export class CanvasController {
       const doc = useEditor.getState().doc;
       const page = activePage(useEditor.getState());
       if (doc && page && target) {
-        this.snapGuides.handleObjectMoving(target, doc, page, this.canvas);
+        this.snapGuides.handleObjectMoving(target, doc, page, this.canvas, this.ids.get(target));
       }
     });
     this.canvas.on('object:modified', ({ target }) => {
@@ -138,126 +146,23 @@ export class CanvasController {
 
     const pageW = page.width ?? doc.width;
     const pageH = page.height ?? doc.height;
-
-    const isDocWorkspace = pageH > 1150;
+    const isDocWorkspace = pageH > DOC_WORKSPACE_MIN_HEIGHT;
 
     const pageChanged = pageW !== this.pageSize.w || pageH !== this.pageSize.h;
     if (pageChanged) {
       this.pageSize = { w: pageW, h: pageH };
+      this.canvas.clipPath = isDocWorkspace
+        ? undefined
+        : new Rect({ left: 0, top: 0, width: pageW, height: pageH, originX: 'left', originY: 'top' });
+      if (this.autoFit) this.fit();
     }
 
-    if (isDocWorkspace) {
-      this.canvas.clipPath = undefined;
-    } else {
-      this.canvas.clipPath = new Rect({
-        left: 0,
-        top: 0,
-        width: pageW,
-        height: pageH,
-        originX: 'left',
-        originY: 'top',
-      });
+    // Page chrome (paper cards) only depends on size + background, so rebuild it only when those change.
+    const chromeKey = `${pageW}x${pageH}|${page.background}`;
+    if (chromeKey !== this.chromeKey) {
+      this.chromeKey = chromeKey;
+      this.rebuildPageChrome(pageW, pageH, page.background || '#FFFFFF', isDocWorkspace);
     }
-
-    if (pageChanged && this.autoFit) {
-      this.fit();
-    }
-
-    const singlePageHeight = 1080;
-    const pageGap = 40;
-
-    // Clear previous background page cards
-    for (const bgObj of this.pageCardObjects) {
-      this.canvas.remove(bgObj);
-    }
-    this.pageCardObjects = [];
-
-    // Always use dark slate canvas desk background
-    this.canvas.backgroundColor = '#0f172a';
-
-    if (isDocWorkspace) {
-      const numDocPages = Math.max(1, Math.ceil((pageH + pageGap) / (singlePageHeight + pageGap)));
-
-      for (let i = 0; i < numDocPages; i++) {
-        const topY = i * (singlePageHeight + pageGap);
-        const card = new Rect({
-          left: pageW / 2,
-          top: topY + singlePageHeight / 2,
-          width: pageW,
-          height: singlePageHeight,
-          fill: page.background || '#FFFFFF',
-          stroke: '#cbd5e1',
-          strokeWidth: 1,
-          rx: 4,
-          ry: 4,
-          shadow: new Shadow({ color: 'rgba(0,0,0,0.35)', blur: 16, offsetY: 4 }),
-          selectable: false,
-          evented: false,
-          originX: 'center',
-          originY: 'center',
-        });
-        const label = new Text(`Page ${i + 1}`, {
-          left: pageW - 40,
-          top: topY + singlePageHeight - 24,
-          fontSize: 11,
-          fontFamily: 'system-ui, sans-serif',
-          fontWeight: 600,
-          fill: '#94a3b8',
-          selectable: false,
-          evented: false,
-          originX: 'right',
-          originY: 'bottom',
-        });
-        this.pageCardObjects.push(card, label);
-        this.canvas.add(card);
-        this.canvas.add(label);
-      }
-    } else {
-      // Single Page Paper Card representation
-      const currentIndex = doc.pages.findIndex((p) => p.id === page.id);
-      const pageNameLabel = page.name
-        ? `${page.name} (${pageW} × ${pageH} px)`
-        : `Page ${currentIndex + 1} (${pageW} × ${pageH} px)`;
-
-      const card = new Rect({
-        left: 0,
-        top: 0,
-        width: pageW,
-        height: pageH,
-        fill: page.background || '#FFFFFF',
-        stroke: '#334155',
-        strokeWidth: 1,
-        rx: 4,
-        ry: 4,
-        shadow: new Shadow({ color: 'rgba(0,0,0,0.4)', blur: 24, offsetY: 6 }),
-        selectable: false,
-        evented: false,
-        originX: 'left',
-        originY: 'top',
-      });
-
-      const label = new Text(pageNameLabel, {
-        left: 0,
-        top: -24,
-        fontSize: 12,
-        fontFamily: 'system-ui, sans-serif',
-        fontWeight: 600,
-        fill: '#94a3b8',
-        selectable: false,
-        evented: false,
-        originX: 'left',
-        originY: 'bottom',
-      });
-
-      this.pageCardObjects.push(card, label);
-      this.canvas.add(card);
-      this.canvas.add(label);
-    }
-
-    this.pageCardObjects.forEach((bgObj, idx) => {
-      this.canvas.moveObjectTo(bgObj, idx);
-    });
-
 
     // Objects inside a multi-selection have group-relative coordinates. Dissolve it so
     // we can write absolute values; the selection is restored at the end.
@@ -269,42 +174,20 @@ export class CanvasController {
     for (const el of page.elements) {
       seen.add(el.id);
       const existing = this.objects.get(el.id);
+      const prev = this.applied.get(el.id);
       if (!existing) {
         const obj = createFabricObject(el);
         this.objects.set(el.id, obj);
         this.ids.set(obj, el.id);
         this.canvas.add(obj);
-
-        if (el.type === 'image' || el.type === 'svg' || el.type === 'document') {
-          void createFabricObjectAsync(el).then((asyncObj) => {
-            if (!this.objects.has(el.id)) return; // Object was deleted before load finished
-            const currentObj = this.objects.get(el.id);
-            if (currentObj) this.canvas.remove(currentObj);
-            this.objects.set(el.id, asyncObj);
-            this.ids.set(asyncObj, el.id);
-            this.canvas.add(asyncObj);
-            this.canvas.requestRenderAll();
-          });
-        }
-      } else if (this.applied.get(el.id) !== el) {
-        if (
-          el.type === 'document' &&
-          (this.applied.get(el.id) as DocumentElement | undefined)?.currentPageIndex !== el.currentPageIndex
-        ) {
-          void createFabricObjectAsync(el).then((asyncObj) => {
-            if (!this.objects.has(el.id)) return;
-            const currentObj = this.objects.get(el.id);
-            if (currentObj) this.canvas.remove(currentObj);
-            this.objects.set(el.id, asyncObj);
-            this.ids.set(asyncObj, el.id);
-            this.canvas.add(asyncObj);
-            this.canvas.requestRenderAll();
-          });
+        if (el.type === 'image' || el.type === 'svg' || el.type === 'document') this.loadAsync(el);
+      } else if (prev !== el) {
+        if (el.type === 'document' && (prev as DocumentElement | undefined)?.currentPageIndex !== el.currentPageIndex) {
+          this.loadAsync(el);
         } else {
           applyElement(existing, el);
         }
       }
-
       this.applied.set(el.id, el);
     }
 
@@ -313,17 +196,90 @@ export class CanvasController {
       this.canvas.remove(obj);
       this.objects.delete(id);
       this.applied.delete(id);
+      this.loadTokens.delete(id);
     }
 
-    const bgOffset = this.pageCardObjects.length;
-    page.elements.forEach((el, i) => {
-      const obj = this.objects.get(el.id)!;
-      const targetIndex = bgOffset + i;
-      if (this.canvas.item(targetIndex) !== obj) this.canvas.moveObjectTo(obj, targetIndex);
-    });
-
+    this.syncZOrder(page.elements);
     this.syncSelectionToCanvas(true);
     this.canvas.requestRenderAll();
+  }
+
+  /** Swap a placeholder for the real (async-loaded) Fabric object, keeping z-order and latest state. */
+  private loadAsync(el: Element): void {
+    const token = (this.loadTokens.get(el.id) ?? 0) + 1;
+    this.loadTokens.set(el.id, token);
+    void createFabricObjectAsync(el).then((asyncObj) => {
+      // Element deleted, or a newer load superseded this one.
+      if (this.loadTokens.get(el.id) !== token || !this.objects.has(el.id)) return;
+      const latest = this.applied.get(el.id) ?? el;
+      if (latest !== el) applyElement(asyncObj, latest);
+
+      const old = this.objects.get(el.id)!;
+      const wasActive = this.canvas.getActiveObject() === old;
+      const index = this.canvas.getObjects().indexOf(old);
+      this.canvas.remove(old);
+      this.objects.set(el.id, asyncObj);
+      this.ids.set(asyncObj, el.id);
+      if (index >= 0) this.canvas.insertAt(index, asyncObj);
+      else this.canvas.add(asyncObj);
+      if (wasActive) this.withSelectionSync(() => this.canvas.setActiveObject(asyncObj));
+      this.canvas.requestRenderAll();
+    });
+  }
+
+  private syncZOrder(elements: Element[]): void {
+    const bgOffset = this.pageCardObjects.length;
+    elements.forEach((el, i) => {
+      const obj = this.objects.get(el.id);
+      if (obj && this.canvas.item(bgOffset + i) !== obj) this.canvas.moveObjectTo(obj, bgOffset + i);
+    });
+  }
+
+  private rebuildPageChrome(pageW: number, pageH: number, fill: string, isDocWorkspace: boolean): void {
+    for (const bgObj of this.pageCardObjects) this.canvas.remove(bgObj);
+    this.pageCardObjects = [];
+    this.canvas.backgroundColor = DESK_COLOR;
+
+    const chrome = { selectable: false, evented: false, objectCaching: true } as const;
+    if (isDocWorkspace) {
+      const numDocPages = Math.max(1, Math.ceil((pageH + DOC_PAGE_GAP) / (DOC_PAGE_HEIGHT + DOC_PAGE_GAP)));
+      for (let i = 0; i < numDocPages; i++) {
+        const topY = i * (DOC_PAGE_HEIGHT + DOC_PAGE_GAP);
+        const card = new Rect({
+          ...chrome,
+          left: 0,
+          top: topY,
+          width: pageW,
+          height: DOC_PAGE_HEIGHT,
+          fill,
+          stroke: '#cbd5e1',
+          strokeWidth: 1,
+          rx: 4,
+          ry: 4,
+          shadow: new Shadow({ color: 'rgba(0,0,0,0.35)', blur: 16, offsetY: 4 }),
+          originX: 'left',
+          originY: 'top',
+        });
+        const label = new Text(`Page ${i + 1}`, {
+          ...chrome,
+          left: pageW - 40,
+          top: topY + DOC_PAGE_HEIGHT - 24,
+          fontSize: 11,
+          fontFamily: 'system-ui, sans-serif',
+          fontWeight: 600,
+          fill: '#94a3b8',
+          originX: 'right',
+          originY: 'bottom',
+        });
+        this.pageCardObjects.push(card, label);
+      }
+    } else {
+      // Single page: the canvas clipPath hides anything outside the page, so a plain card is enough.
+      this.pageCardObjects.push(
+        new Rect({ ...chrome, left: 0, top: 0, width: pageW, height: pageH, fill, originX: 'left', originY: 'top' }),
+      );
+    }
+    this.pageCardObjects.forEach((obj, i) => this.canvas.insertAt(i, obj));
   }
 
   private syncSelectionToCanvas(force = false): void {
@@ -404,8 +360,7 @@ export class CanvasController {
     const { w: pw, h: ph } = this.pageSize;
     if (!vw || !vh || !pw || !ph) return;
 
-    const isDocWorkspace = ph > 1150;
-    const targetHeight = isDocWorkspace ? 1080 : ph;
+    const targetHeight = ph > DOC_WORKSPACE_MIN_HEIGHT ? DOC_PAGE_HEIGHT : ph;
 
     const zoom = clamp(
       Math.min((vw - FIT_PADDING * 2) / pw, (vh - FIT_PADDING * 2) / targetHeight),
