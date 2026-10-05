@@ -43,23 +43,32 @@ function stripMarkdownSyntax(raw: string): { cleanText: string; isBold: boolean;
 }
 
 /**
- * Parses a Markdown or plain text document into a single continuous Atelier document workspace page.
+ * Parses a Markdown or plain text document into structured Atelier canvas pages with native editable TextElements.
  */
-export function parseMarkdownToDocumentPage(content: string, pageWidth = 810, pageHeight = 1080): Page {
+export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeight = 1080): Page[] {
   const tokens = lexer(content);
-  const elements: Element[] = [];
+  const pages: Page[] = [];
 
+  let currentElements: Element[] = [];
   let currentY = 80;
-  let pageIndex = 0;
   const contentWidth = pageWidth - 140;
   const marginX = 70;
-  const pageGap = 40;
+
+  function pushPage() {
+    pages.push({
+      id: newId(),
+      background: '#FFFFFF',
+      width: pageWidth,
+      height: pageHeight,
+      elements: currentElements,
+    });
+    currentElements = [];
+    currentY = 80;
+  }
 
   function checkY(neededHeight: number) {
-    const pageBottom = (pageIndex + 1) * pageHeight - 80;
-    if (currentY + neededHeight > pageBottom) {
-      pageIndex++;
-      currentY = pageIndex * (pageHeight + pageGap) + 80;
+    if (currentY + neededHeight > pageHeight - 80) {
+      pushPage();
     }
   }
 
@@ -75,7 +84,7 @@ export function parseMarkdownToDocumentPage(content: string, pageWidth = 810, pa
 
       checkY(h + 24);
 
-      elements.push({
+      currentElements.push({
         id: newId(),
         type: 'text',
         name: `Heading ${token.depth}: ${cleanText.slice(0, 20)}`,
@@ -111,7 +120,7 @@ export function parseMarkdownToDocumentPage(content: string, pageWidth = 810, pa
 
       checkY(h + 18);
 
-      elements.push({
+      currentElements.push({
         id: newId(),
         type: 'text',
         name: `Paragraph: ${cleanText.slice(0, 20)}`,
@@ -149,7 +158,7 @@ export function parseMarkdownToDocumentPage(content: string, pageWidth = 810, pa
 
         checkY(h + 12);
 
-        elements.push({
+        currentElements.push({
           id: newId(),
           type: 'text',
           name: `List Item: ${cleanText.slice(0, 20)}`,
@@ -178,47 +187,44 @@ export function parseMarkdownToDocumentPage(content: string, pageWidth = 810, pa
     }
   }
 
-  const totalHeight = Math.max(pageHeight, Math.ceil((pageIndex + 1) * (pageHeight + pageGap)));
+  if (currentElements.length > 0 || pages.length === 0) {
+    pushPage();
+  }
 
-  return {
-    id: newId(),
-    name: 'Document Workspace',
-    background: '#FFFFFF',
-    width: pageWidth,
-    height: totalHeight,
-    elements,
-  };
+  return pages;
 }
 
 /**
- * Parses a Markdown or plain text document into structured Atelier canvas pages with native editable TextElements.
+ * Parses a Word .docx document into structured Atelier canvas pages.
  */
-export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeight = 1080): Page[] {
-  return [parseMarkdownToDocumentPage(content, pageWidth, pageHeight)];
-}
-
-/**
- * Parses a Word .docx document into a single continuous Atelier document workspace page.
- */
-export async function parseDocxToDocumentPage(arrayBuffer: ArrayBuffer, pageWidth = 810, pageHeight = 1080): Promise<Page> {
+export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810, pageHeight = 1080): Promise<Page[]> {
   const result = await mammoth.convertToHtml({ arrayBuffer });
   const html = result.value;
 
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
-  const elements: Element[] = [];
+  const pages: Page[] = [];
 
+  let currentElements: Element[] = [];
   let currentY = 80;
-  let pageIndex = 0;
   const contentWidth = pageWidth - 140;
   const marginX = 70;
-  const pageGap = 40;
+
+  function pushPage() {
+    pages.push({
+      id: newId(),
+      background: '#FFFFFF',
+      width: pageWidth,
+      height: pageHeight,
+      elements: currentElements,
+    });
+    currentElements = [];
+    currentY = 80;
+  }
 
   function checkY(neededHeight: number) {
-    const pageBottom = (pageIndex + 1) * pageHeight - 80;
-    if (currentY + neededHeight > pageBottom) {
-      pageIndex++;
-      currentY = pageIndex * (pageHeight + pageGap) + 80;
+    if (currentY + neededHeight > pageHeight - 80) {
+      pushPage();
     }
   }
 
@@ -237,7 +243,7 @@ export async function parseDocxToDocumentPage(arrayBuffer: ArrayBuffer, pageWidt
       const h = Math.ceil(linesCount * fontSize * 1.3);
       checkY(h + 20);
 
-      elements.push({
+      currentElements.push({
         id: newId(),
         type: 'text',
         name: `Heading ${tagName.toUpperCase()}`,
@@ -268,7 +274,7 @@ export async function parseDocxToDocumentPage(arrayBuffer: ArrayBuffer, pageWidt
       const h = Math.ceil(linesCount * fontSize * 1.45);
       checkY(h + 16);
 
-      elements.push({
+      currentElements.push({
         id: newId(),
         type: 'text',
         name: 'Paragraph',
@@ -302,7 +308,7 @@ export async function parseDocxToDocumentPage(arrayBuffer: ArrayBuffer, pageWidt
         const h = Math.ceil(linesCount * fontSize * 1.4);
         checkY(h + 10);
 
-        elements.push({
+        currentElements.push({
           id: newId(),
           type: 'text',
           name: 'List Item',
@@ -330,24 +336,11 @@ export async function parseDocxToDocumentPage(arrayBuffer: ArrayBuffer, pageWidt
     }
   }
 
-  const totalHeight = Math.max(pageHeight, Math.ceil((pageIndex + 1) * (pageHeight + pageGap)));
+  if (currentElements.length > 0 || pages.length === 0) {
+    pushPage();
+  }
 
-  return {
-    id: newId(),
-    name: 'Document Workspace',
-    background: '#FFFFFF',
-    width: pageWidth,
-    height: totalHeight,
-    elements,
-  };
-}
-
-/**
- * Parses a Word .docx document into structured Atelier canvas pages.
- */
-export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810, pageHeight = 1080): Promise<Page[]> {
-  const docPage = await parseDocxToDocumentPage(arrayBuffer, pageWidth, pageHeight);
-  return [docPage];
+  return pages;
 }
 
 /**
