@@ -74,7 +74,7 @@ export function createFabricObject(el: Element): FabricObject {
   let obj: FabricObject;
   if (el.type === 'text') {
     obj = new Textbox(el.text, { ...COMMON, splitByGrapheme: false });
-  } else if (el.type === 'image') {
+  } else if (el.type === 'image' || el.type === 'document') {
     // Placeholder image until async load completes
     obj = new Rect({ ...COMMON, width: el.w, height: el.h, fill: '#374151' });
   } else if (el.type === 'svg') {

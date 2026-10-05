@@ -3,6 +3,7 @@ import { controllerRef } from '@/editor/CanvasController';
 import { activePage, useEditor } from '@/editor/store';
 import { TextToolbar } from './TextToolbar';
 import { ShapeToolbar } from './ShapeToolbar';
+import { DocumentToolbar } from './DocumentToolbar';
 import { ImageToolbar } from './ImageToolbar';
 import { PositionToolbar } from './PositionToolbar';
 import { downloadAtelierFile } from '@/platform/fileIO';
@@ -58,6 +59,7 @@ export function TopBar() {
             <>
               {(firstSel.type === 'shape' || firstSel.type === 'svg') && <ShapeToolbar element={firstSel} />}
               {firstSel.type === 'image' && <ImageToolbar element={firstSel} />}
+              {firstSel.type === 'document' && <DocumentToolbar element={firstSel} />}
               {firstSel.type === 'text' && <TextToolbar element={firstSel} />}
             </>
           )}

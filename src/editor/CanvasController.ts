@@ -1,5 +1,5 @@
 import { ActiveSelection, Canvas, InteractiveFabricObject, Point, Rect, type FabricObject, type Textbox } from 'fabric';
-import type { Element, ElementPatch } from '@/model/doc';
+import type { DocumentElement, Element, ElementPatch } from '@/model/doc';
 import { applyElement, createFabricObject, createFabricObjectAsync, readElementPatch } from './fabricAdapter';
 import { SnapGuideController } from './snapping';
 import { activePage, useEditor } from './store';
@@ -119,10 +119,11 @@ export class CanvasController {
         this.ids.set(obj, el.id);
         this.canvas.add(obj);
 
-        if (el.type === 'image' || el.type === 'svg') {
+        if (el.type === 'image' || el.type === 'svg' || el.type === 'document') {
           void createFabricObjectAsync(el).then((asyncObj) => {
             if (!this.objects.has(el.id)) return; // Object was deleted before load finished
-            this.canvas.remove(obj);
+            const currentObj = this.objects.get(el.id);
+            if (currentObj) this.canvas.remove(currentObj);
             this.objects.set(el.id, asyncObj);
             this.ids.set(asyncObj, el.id);
             this.canvas.add(asyncObj);
@@ -130,7 +131,22 @@ export class CanvasController {
           });
         }
       } else if (this.applied.get(el.id) !== el) {
-        applyElement(existing, el);
+        if (
+          el.type === 'document' &&
+          (this.applied.get(el.id) as DocumentElement | undefined)?.currentPageIndex !== el.currentPageIndex
+        ) {
+          void createFabricObjectAsync(el).then((asyncObj) => {
+            if (!this.objects.has(el.id)) return;
+            const currentObj = this.objects.get(el.id);
+            if (currentObj) this.canvas.remove(currentObj);
+            this.objects.set(el.id, asyncObj);
+            this.ids.set(asyncObj, el.id);
+            this.canvas.add(asyncObj);
+            this.canvas.requestRenderAll();
+          });
+        } else {
+          applyElement(existing, el);
+        }
       }
       this.applied.set(el.id, el);
     }

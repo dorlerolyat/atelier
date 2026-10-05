@@ -117,7 +117,8 @@ export type CommonPatch = Partial<Omit<BaseElement, 'id'>>;
 export type ElementPatch = Partial<Omit<ShapeElement, 'id' | 'type'>> &
   Partial<Omit<TextElement, 'id' | 'type'>> &
   Partial<Omit<ImageElement, 'id' | 'type'>> &
-  Partial<Omit<SvgElement, 'id' | 'type'>>;
+  Partial<Omit<SvgElement, 'id' | 'type'>> &
+  Partial<Omit<DocumentElement, 'id' | 'type'>>;
 
 export function toPx(value: number, unit: Unit): number {
   switch (unit) {
