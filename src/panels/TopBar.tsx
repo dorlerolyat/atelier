@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useRef, useEffect } from 'react';
 import { controllerRef } from '@/editor/CanvasController';
 import { activePage, useEditor } from '@/editor/store';
 import { TextToolbar } from './TextToolbar';
@@ -8,6 +8,7 @@ import { ImageToolbar } from './ImageToolbar';
 import { PositionToolbar } from './PositionToolbar';
 import { downloadAtelierFile } from '@/platform/fileIO';
 import { ExportModal } from '@/components/ExportModal';
+import { exportPage, runExport, type ExportFormat } from '@/platform/export';
 
 export function TopBar() {
   const doc = useEditor((s) => s.doc);
@@ -27,10 +28,59 @@ export function TopBar() {
   }, [page, selection]);
 
   const [showExportModal, setShowExportModal] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
 
-  if (!doc) return null;
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setShowExportMenu(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  if (!doc || !page) return null;
 
   const firstSel = selected[0];
+
+  const handleQuickExportPage = (fmt: ExportFormat) => {
+    if (controllerRef.current) {
+      void exportPage(doc, controllerRef.current, page.id, fmt);
+    }
+    setShowExportMenu(false);
+  };
+
+  const handleQuickExportProjectPDF = () => {
+    if (controllerRef.current) {
+      void runExport(doc, controllerRef.current, {
+        format: 'pdf',
+        scale: 2,
+        transparent: false,
+        jpgQuality: 0.92,
+        includeBleed: false,
+        pageScope: 'all',
+        currentPageId: page.id,
+      });
+    }
+    setShowExportMenu(false);
+  };
+
+  const handleQuickExportProjectZIP = () => {
+    if (controllerRef.current) {
+      void runExport(doc, controllerRef.current, {
+        format: 'png',
+        scale: 2,
+        transparent: false,
+        jpgQuality: 0.92,
+        includeBleed: false,
+        pageScope: 'all',
+        currentPageId: page.id,
+      });
+    }
+    setShowExportMenu(false);
+  };
 
   return (
     <>
@@ -98,12 +148,108 @@ export function TopBar() {
           >
             💾 Save .atelier
           </button>
-          <button
-            onClick={() => setShowExportModal(true)}
-            className="rounded bg-brand-600 px-3 py-1 font-semibold text-white shadow hover:bg-brand-500 transition"
-          >
-            Export ⤓
-          </button>
+
+          {/* Export Split Dropdown */}
+          <div className="relative flex items-center" ref={exportMenuRef}>
+            <button
+              onClick={() => setShowExportModal(true)}
+              className="rounded-l bg-brand-600 px-3 py-1 font-semibold text-white shadow hover:bg-brand-500 transition"
+            >
+              Export ⤓
+            </button>
+            <button
+              onClick={() => setShowExportMenu((prev) => !prev)}
+              className="rounded-r border-l border-brand-500 bg-brand-600 px-1.5 py-1 font-semibold text-white shadow hover:bg-brand-500 transition"
+              title="Quick Export Options"
+            >
+              <span className="text-[10px]">▾</span>
+            </button>
+
+            {/* Quick Export Popover Menu */}
+            {showExportMenu && (
+              <div className="absolute right-0 top-full mt-2 z-50 w-60 rounded-2xl border border-ink-700 bg-ink-900 p-2 shadow-2xl space-y-1 text-ink-200">
+                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-500">
+                  Export Current Page
+                </div>
+                <div className="grid grid-cols-4 gap-1 px-1">
+                  <button
+                    type="button"
+                    onClick={() => handleQuickExportPage('png')}
+                    className="rounded-lg border border-ink-800 bg-ink-950 py-1 text-center font-bold text-ink-300 hover:border-brand-500 hover:bg-ink-800 hover:text-white transition"
+                  >
+                    PNG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickExportPage('jpg')}
+                    className="rounded-lg border border-ink-800 bg-ink-950 py-1 text-center font-bold text-ink-300 hover:border-brand-500 hover:bg-ink-800 hover:text-white transition"
+                  >
+                    JPG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickExportPage('svg')}
+                    className="rounded-lg border border-ink-800 bg-ink-950 py-1 text-center font-bold text-ink-300 hover:border-brand-500 hover:bg-ink-800 hover:text-white transition"
+                  >
+                    SVG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickExportPage('pdf')}
+                    className="rounded-lg border border-ink-800 bg-ink-950 py-1 text-center font-bold text-ink-300 hover:border-brand-500 hover:bg-ink-800 hover:text-white transition"
+                  >
+                    PDF
+                  </button>
+                </div>
+
+                <div className="my-1 border-t border-ink-800" />
+
+                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-500">
+                  Export Entire Project
+                </div>
+                <button
+                  type="button"
+                  onClick={handleQuickExportProjectPDF}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-ink-800 hover:text-white"
+                >
+                  <span>📄</span>
+                  <span>Full Project PDF ({doc.pages.length} pages)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleQuickExportProjectZIP}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-ink-800 hover:text-white"
+                >
+                  <span>📦</span>
+                  <span>All Pages PNG Archive (.zip)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadAtelierFile(doc);
+                    setShowExportMenu(false);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-ink-800 hover:text-white"
+                >
+                  <span>💾</span>
+                  <span>Project Source (.atelier)</span>
+                </button>
+
+                <div className="my-1 border-t border-ink-800" />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExportMenu(false);
+                    setShowExportModal(true);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-brand-400 hover:bg-brand-600/20 hover:text-brand-300 font-semibold"
+                >
+                  <span>⚙️ Advanced Settings...</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -111,3 +257,4 @@ export function TopBar() {
     </>
   );
 }
+

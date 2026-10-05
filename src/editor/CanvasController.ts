@@ -42,6 +42,7 @@ export class CanvasController {
   private syncingSelection = false;
   private snapGuides = new SnapGuideController();
   private unsubscribe: () => void;
+  public onContextMenu?: (data: { x: number; y: number; canvasX: number; canvasY: number; targetId: string | null }) => void;
 
   constructor(el: HTMLCanvasElement) {
     this.canvas = new Canvas(el, {
@@ -70,12 +71,52 @@ export class CanvasController {
     this.canvas.on('text:editing:exited', ({ target }) => this.onTextExited(target));
     this.canvas.on('mouse:wheel', (opt) => this.onWheel(opt.e as WheelEvent));
 
+    this.canvas.on('contextmenu', (opt) => {
+      const e = opt.e as MouseEvent;
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+
+      const target = opt.target;
+      let targetId: string | null = null;
+
+      if (target && !(target instanceof Rect && this.pageCardObjects.includes(target))) {
+        const id = this.ids.get(target);
+        if (id) {
+          targetId = id;
+          this.withSelectionSync(() => {
+            this.canvas.setActiveObject(target);
+          });
+          useEditor.getState().setSelection([id]);
+          this.canvas.requestRenderAll();
+        }
+      }
+
+      const scenePoint = this.canvas.getScenePoint(e);
+
+      if (this.onContextMenu) {
+        this.onContextMenu({
+          x: e.clientX,
+          y: e.clientY,
+          canvasX: Math.round(scenePoint.x),
+          canvasY: Math.round(scenePoint.y),
+          targetId,
+        });
+      }
+    });
+
     this.unsubscribe = useEditor.subscribe((s, prev) => {
       if (s.doc !== prev.doc || s.activePageId !== prev.activePageId) this.reconcile();
       else if (s.selection !== prev.selection) this.syncSelectionToCanvas();
     });
     this.reconcile();
   }
+
+  getFabricObject(id: string): FabricObject | undefined {
+    return this.objects.get(id);
+  }
+
 
   dispose(): void {
     this.unsubscribe();

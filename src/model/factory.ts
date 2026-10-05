@@ -162,3 +162,57 @@ export function createSvg(doc: Doc, svgString: string, name = 'Vector Icon', col
 export function cloneElement(el: Element, offset = 20): Element {
   return { ...structuredClone(el), id: newId(), x: el.x + offset, y: el.y + offset };
 }
+
+/** Create shape positioned at custom coordinates. */
+export function createDefaultShape(shape: ShapeKind, x: number, y: number, fill = '#8b5cf6'): ShapeElement {
+  const size = 150;
+  return {
+    id: newId(),
+    type: 'shape',
+    name: SHAPE_NAMES[shape],
+    shape,
+    x: Math.round(x - size / 2),
+    y: Math.round(y - size / 2),
+    w: size,
+    h: size,
+    rotation: 0,
+    opacity: 1,
+    locked: false,
+    hidden: false,
+    fill,
+    stroke: null,
+    strokeWidth: 0,
+    cornerRadius: 0,
+  };
+}
+
+/** Create text positioned at custom coordinates. */
+export function createDefaultText(x: number, y: number, text = 'Heading Text'): TextElement {
+  const fontSize = 32;
+  const w = 300;
+  const h = Math.round(fontSize * 1.3);
+  return {
+    id: newId(),
+    type: 'text',
+    name: text,
+    text,
+    x: Math.round(x - w / 2),
+    y: Math.round(y - h / 2),
+    w,
+    h,
+    rotation: 0,
+    opacity: 1,
+    locked: false,
+    hidden: false,
+    fontFamily: 'system-ui, sans-serif',
+    fontSize,
+    fontWeight: 700,
+    fontStyle: 'normal',
+    underline: false,
+    color: '#111111',
+    align: 'center',
+    lineHeight: 1.2,
+    letterSpacing: 0,
+  };
+}
+

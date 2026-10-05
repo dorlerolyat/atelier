@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ContextMenu, type ContextMenuData } from '@/components/ContextMenu';
 import { CanvasController, controllerRef } from './CanvasController';
 import { useEditor } from './store';
 
@@ -7,10 +8,16 @@ export function CanvasComponent() {
   const canvasElRef = useRef<HTMLCanvasElement>(null);
   const zoom = useEditor((s) => s.zoom);
 
+  const [contextMenuData, setContextMenuData] = useState<ContextMenuData | null>(null);
+
   useEffect(() => {
     if (!canvasElRef.current) return;
     const ctrl = new CanvasController(canvasElRef.current);
     controllerRef.current = ctrl;
+
+    ctrl.onContextMenu = (data) => {
+      setContextMenuData(data);
+    };
 
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
@@ -35,9 +42,13 @@ export function CanvasComponent() {
       <div className="absolute inset-0 flex items-center justify-center">
         <canvas ref={canvasElRef} />
       </div>
+
+      <ContextMenu menuData={contextMenuData} onClose={() => setContextMenuData(null)} />
+
       <div className="absolute bottom-4 right-4 rounded-lg bg-ink-900/90 px-3 py-1.5 text-xs text-ink-300 backdrop-blur ring-1 ring-ink-800">
         {Math.round(zoom * 100)}%
       </div>
     </div>
   );
 }
+

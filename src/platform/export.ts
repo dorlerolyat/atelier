@@ -113,3 +113,54 @@ export async function runExport(doc: Doc, controller: CanvasController, options:
     downloadBlob(blob, `${sanitizeName}-${options.format}-pages.zip`);
   }
 }
+
+/**
+ * Quick export for a single page.
+ */
+export async function exportPage(
+  doc: Doc,
+  controller: CanvasController,
+  pageId: string,
+  format: ExportFormat = 'png',
+  scale = 2,
+): Promise<void> {
+  await runExport(doc, controller, {
+    format,
+    scale,
+    transparent: false,
+    jpgQuality: 0.92,
+    includeBleed: false,
+    pageScope: 'current',
+    currentPageId: pageId,
+  });
+}
+
+/**
+ * Quick export for a single Fabric canvas object element.
+ */
+export async function exportSelectedElement(
+  controller: CanvasController,
+  elementId: string,
+  name: string,
+  format: 'png' | 'svg' = 'png',
+  scale = 2,
+): Promise<void> {
+  const obj = controller.getFabricObject(elementId);
+  if (!obj) return;
+
+  const sanitizeName = (name || 'element').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  if (format === 'svg') {
+    const svgStr = obj.toSVG();
+    const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+    downloadBlob(blob, `${sanitizeName}.svg`);
+  } else {
+    const dataUrl = obj.toDataURL({
+      format: 'png',
+      multiplier: scale,
+    });
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    downloadBlob(blob, `${sanitizeName}.png`);
+  }
+}
+

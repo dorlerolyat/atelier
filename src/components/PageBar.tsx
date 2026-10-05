@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
+import { controllerRef } from '@/editor/CanvasController';
 import { activePage, useEditor } from '@/editor/store';
+import { exportPage, type ExportFormat } from '@/platform/export';
 
 interface PageBarProps {
   viewMode?: 'canvas' | 'grid';
@@ -192,7 +194,7 @@ export function PageBar({ viewMode = 'canvas', onToggleViewMode }: PageBarProps)
                 {contextMenuPageId === p.id && (
                   <div
                     ref={contextMenuRef}
-                    className="absolute bottom-full left-0 mb-2 z-50 w-44 rounded-xl border border-ink-700 bg-ink-900 p-1.5 shadow-2xl space-y-0.5 text-ink-200"
+                    className="absolute bottom-full left-0 mb-2 z-50 w-48 rounded-xl border border-ink-700 bg-ink-900 p-1.5 shadow-2xl space-y-0.5 text-ink-200"
                   >
                     <button
                       type="button"
@@ -243,6 +245,26 @@ export function PageBar({ viewMode = 'canvas', onToggleViewMode }: PageBarProps)
                       <span>→</span>
                       <span>Move Right</span>
                     </button>
+                    <div className="my-1 border-t border-ink-800" />
+                    <div className="px-2 py-0.5 text-[10px] font-semibold text-ink-500">Export Page:</div>
+                    <div className="grid grid-cols-2 gap-1 px-1 py-0.5 text-[11px]">
+                      {(['png', 'jpg', 'svg', 'pdf'] as ExportFormat[]).map((fmt) => (
+                        <button
+                          key={fmt}
+                          type="button"
+                          onClick={() => {
+                            setActivePage(p.id);
+                            if (controllerRef.current) {
+                              void exportPage(doc, controllerRef.current, p.id, fmt);
+                            }
+                            setContextMenuPageId(null);
+                          }}
+                          className="rounded-lg border border-ink-800 bg-ink-950 py-1 text-center font-bold uppercase text-ink-300 hover:border-brand-500 hover:bg-ink-800 hover:text-white transition"
+                        >
+                          {fmt}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
