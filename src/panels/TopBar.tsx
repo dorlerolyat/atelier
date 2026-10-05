@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { controllerRef } from '@/editor/CanvasController';
 import { activePage, useEditor } from '@/editor/store';
+import { TextToolbar } from './TextToolbar';
 
 export function TopBar() {
   const doc = useEditor((s) => s.doc);
@@ -61,36 +62,7 @@ export function TopBar() {
               </div>
             )}
 
-            {firstSel.type === 'text' && (
-              <div className="flex items-center gap-2">
-                <label className="flex items-center gap-1.5 text-ink-400">
-                  Color:
-                  <input
-                    type="color"
-                    value={firstSel.color}
-                    onChange={(e) => updateSelected({ color: e.target.value }, 'color')}
-                    className="size-6 cursor-pointer rounded border-0 bg-transparent p-0"
-                  />
-                </label>
-                <div className="h-4 w-px bg-ink-800" />
-                <button
-                  onClick={() => updateSelected({ fontWeight: firstSel.fontWeight >= 700 ? 400 : 700 })}
-                  className={`rounded px-2 py-1 font-bold ${
-                    firstSel.fontWeight >= 700 ? 'bg-brand-600/30 text-brand-300' : 'text-ink-400 hover:text-white'
-                  }`}
-                >
-                  B
-                </button>
-                <button
-                  onClick={() => updateSelected({ fontStyle: firstSel.fontStyle === 'italic' ? 'normal' : 'italic' })}
-                  className={`rounded px-2 py-1 italic ${
-                    firstSel.fontStyle === 'italic' ? 'bg-brand-600/30 text-brand-300' : 'text-ink-400 hover:text-white'
-                  }`}
-                >
-                  I
-                </button>
-              </div>
-            )}
+            {firstSel.type === 'text' && <TextToolbar element={firstSel} />}
           </>
         )}
       </div>
