@@ -5,6 +5,7 @@ import { createDoc } from '@/model/factory';
 import { SIZE_PRESETS, type SizePreset } from '@/model/presets';
 import { useOnline, useServiceWorker, useStorageStatus } from '@/platform/hooks';
 import { formatBytes } from '@/platform/storage';
+import { RecentDesigns } from '@/components/RecentDesigns';
 import { Editor } from './Editor';
 
 export function App() {
@@ -78,10 +79,7 @@ export function App() {
         </section>
 
         <section className="mt-12">
-          <h2 className="mb-4 text-sm font-semibold tracking-wide text-ink-500 uppercase">Recent designs</h2>
-          <div className="rounded-xl border border-dashed border-ink-700 p-10 text-center text-ink-500">
-            No designs yet.
-          </div>
+          <RecentDesigns />
         </section>
       </main>
 

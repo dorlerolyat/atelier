@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { applyPatches, enablePatches, produceWithPatches, type Patch } from 'immer';
 import type { Doc, Element, ElementId, ElementPatch, Page } from '@/model/doc';
 import { cloneElement, newId } from '@/model/factory';
+import { saveDocToDB } from '@/platform/db';
 
 enablePatches();
 
@@ -90,7 +91,10 @@ export const useEditor = create<EditorState>()((set, get) => ({
   zoom: 1,
   clipboard: [],
 
-  openDoc: (doc) => set({ doc, activePageId: doc.pages[0]?.id ?? null, selection: [], past: [], future: [] }),
+  openDoc: (doc) => {
+    set({ doc, activePageId: doc.pages[0]?.id ?? null, selection: [], past: [], future: [] });
+    void saveDocToDB(doc);
+  },
   closeDoc: () => set({ doc: null, activePageId: null, selection: [], past: [], future: [] }),
 
   commit: (recipe, key) => {
@@ -112,8 +116,9 @@ export const useEditor = create<EditorState>()((set, get) => ({
     } else {
       nextPast = [...past, { patches, inverse, key, at: now }].slice(-HISTORY_LIMIT);
     }
-    // updatedAt is bookkeeping, deliberately kept outside history.
-    set({ doc: { ...next, updatedAt: now }, past: nextPast, future: [] });
+    const updatedDoc = { ...next, updatedAt: now };
+    set({ doc: updatedDoc, past: nextPast, future: [] });
+    void saveDocToDB(updatedDoc);
   },
 
   undo: () => {

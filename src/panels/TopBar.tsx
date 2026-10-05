@@ -5,6 +5,7 @@ import { TextToolbar } from './TextToolbar';
 import { ShapeToolbar } from './ShapeToolbar';
 import { ImageToolbar } from './ImageToolbar';
 import { PositionToolbar } from './PositionToolbar';
+import { downloadAtelierFile } from '@/platform/fileIO';
 
 export function TopBar() {
   const doc = useEditor((s) => s.doc);
@@ -82,6 +83,14 @@ export function TopBar() {
           className="rounded px-2 py-1 text-ink-300 hover:bg-ink-800 hover:text-white"
         >
           Fit
+        </button>
+        <div className="h-4 w-px bg-ink-800" />
+        <button
+          onClick={() => doc && downloadAtelierFile(doc)}
+          className="rounded border border-brand-500/40 bg-brand-600/20 px-2.5 py-1 text-brand-300 font-medium hover:bg-brand-600 hover:text-white transition"
+          title="Download .atelier project file"
+        >
+          💾 Save .atelier
         </button>
       </div>
     </div>
