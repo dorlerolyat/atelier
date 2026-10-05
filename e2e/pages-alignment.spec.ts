@@ -21,7 +21,8 @@ test('manages multi-page document and tests position alignment toolbar', async (
   await page.getByRole('button', { name: /🗑️ Delete/i }).click();
   await expect(page.getByText('Page 2 of 2')).toBeVisible();
 
-  // Add a shape element to test Position toolbar
+  // Switch to Elements tab and add a shape element to test Position toolbar
+  await page.getByRole('button', { name: /elements/i }).click();
   await page.getByRole('button', { name: /rectangle/i }).click();
 
   // Open Position menu

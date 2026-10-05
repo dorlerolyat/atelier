@@ -9,7 +9,8 @@ test('creates a design, adds elements, modifies layers, and performs undo/redo',
   // Verify TopBar title
   await expect(page.locator('input').first()).toHaveValue('Untitled Instagram Post');
 
-  // Add a shape element
+  // Switch to Elements tab and add a shape element
+  await page.getByRole('button', { name: /elements/i }).click();
   await page.getByRole('button', { name: /rectangle/i }).click();
 
   // Switch to Layers tab and check layer presence
