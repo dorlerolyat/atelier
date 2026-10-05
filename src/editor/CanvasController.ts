@@ -1,6 +1,7 @@
 import { ActiveSelection, Canvas, InteractiveFabricObject, Point, Rect, type FabricObject, type Textbox } from 'fabric';
 import type { Element, ElementPatch } from '@/model/doc';
 import { applyElement, createFabricObject, createFabricObjectAsync, readElementPatch } from './fabricAdapter';
+import { SnapGuideController } from './snapping';
 import { activePage, useEditor } from './store';
 
 // Canva-like selection chrome, applied to every object and multi-selection.
@@ -38,6 +39,7 @@ export class CanvasController {
   private autoFit = true;
   /** Suppresses canvas → store selection echo while we set the selection ourselves. */
   private syncingSelection = false;
+  private snapGuides = new SnapGuideController();
   private unsubscribe: () => void;
 
   constructor(el: HTMLCanvasElement) {
@@ -50,7 +52,17 @@ export class CanvasController {
       selectionLineWidth: 1,
     });
 
-    this.canvas.on('object:modified', ({ target }) => this.onModified(target));
+    this.canvas.on('object:moving', ({ target }) => {
+      const doc = useEditor.getState().doc;
+      const page = activePage(useEditor.getState());
+      if (doc && page && target) {
+        this.snapGuides.handleObjectMoving(target, doc, page, this.canvas);
+      }
+    });
+    this.canvas.on('object:modified', ({ target }) => {
+      this.snapGuides.clearGuides(this.canvas);
+      this.onModified(target);
+    });
     this.canvas.on('selection:created', () => this.onCanvasSelection());
     this.canvas.on('selection:updated', () => this.onCanvasSelection());
     this.canvas.on('selection:cleared', () => this.onCanvasSelection());

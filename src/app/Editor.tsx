@@ -2,6 +2,7 @@ import { CanvasComponent } from '@/editor/CanvasComponent';
 import { useKeyboardShortcuts } from '@/editor/shortcuts';
 import { LeftSidebar } from '@/panels/LeftSidebar';
 import { TopBar } from '@/panels/TopBar';
+import { PageBar } from '@/components/PageBar';
 
 export function Editor() {
   useKeyboardShortcuts();
@@ -13,6 +14,7 @@ export function Editor() {
         <LeftSidebar />
         <CanvasComponent />
       </div>
+      <PageBar />
     </div>
   );
 }

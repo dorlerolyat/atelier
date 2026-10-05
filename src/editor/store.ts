@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { applyPatches, enablePatches, produceWithPatches, type Patch } from 'immer';
 import type { Doc, Element, ElementId, ElementPatch, Page } from '@/model/doc';
-import { cloneElement } from '@/model/factory';
+import { cloneElement, newId } from '@/model/factory';
 
 enablePatches();
 
@@ -47,6 +47,18 @@ export interface EditorState {
   moveTo: (id: ElementId, index: number) => void;
   arrange: (ids: ElementId[], op: 'forward' | 'backward' | 'front' | 'back') => void;
   selectAll: () => void;
+
+  // Page management
+  setActivePage: (pageId: string) => void;
+  addPage: (background?: string) => void;
+  duplicatePage: (pageId: string) => void;
+  deletePage: (pageId: string) => void;
+  movePage: (pageId: string, direction: 'up' | 'down') => void;
+  setPageBackground: (color: string) => void;
+
+  // Alignment & Distribution
+  alignSelected: (op: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => void;
+  distributeSelected: (axis: 'horizontal' | 'vertical') => void;
 }
 
 /** The page currently being edited. */
@@ -227,5 +239,157 @@ export const useEditor = create<EditorState>()((set, get) => ({
   selectAll: () => {
     const page = activePage(get());
     if (page) get().setSelection(page.elements.filter((e) => !e.hidden).map((e) => e.id));
+  },
+
+  // Page management
+  setActivePage: (pageId) => {
+    const doc = get().doc;
+    if (doc?.pages.some((p) => p.id === pageId)) {
+      set({ activePageId: pageId, selection: [] });
+    }
+  },
+
+  addPage: (background = '#ffffff') => {
+    const pid = newId();
+    get().commit((doc) => {
+      doc.pages.push({ id: pid, background, elements: [] });
+    });
+    set({ activePageId: pid, selection: [] });
+  },
+
+  duplicatePage: (pageId) => {
+    const doc = get().doc;
+    const srcPage = doc?.pages.find((p) => p.id === pageId);
+    if (!srcPage) return;
+    const newPid = newId();
+    const copy: Page = {
+      id: newPid,
+      background: srcPage.background,
+      elements: srcPage.elements.map((e) => cloneElement(e, 0)),
+    };
+    get().commit((docDraft) => {
+      const idx = docDraft.pages.findIndex((p) => p.id === pageId);
+      docDraft.pages.splice(idx + 1, 0, copy);
+    });
+    set({ activePageId: newPid, selection: [] });
+  },
+
+  deletePage: (pageId) => {
+    const doc = get().doc;
+    if (!doc || doc.pages.length <= 1) return;
+    const idx = doc.pages.findIndex((p) => p.id === pageId);
+    if (idx < 0) return;
+    const nextActive = doc.pages[idx === 0 ? 1 : idx - 1]!.id;
+    get().commit((docDraft) => {
+      docDraft.pages = docDraft.pages.filter((p) => p.id !== pageId);
+    });
+    set({ activePageId: nextActive, selection: [] });
+  },
+
+  movePage: (pageId, direction) => {
+    get().commit((docDraft) => {
+      const idx = docDraft.pages.findIndex((p) => p.id === pageId);
+      if (idx < 0) return;
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= docDraft.pages.length) return;
+      const [p] = docDraft.pages.splice(idx, 1);
+      docDraft.pages.splice(targetIdx, 0, p!);
+    });
+  },
+
+  setPageBackground: (color) => {
+    get().commit((_, page) => {
+      page.background = color;
+    });
+  },
+
+  // Alignment & Distribution
+  alignSelected: (op) => {
+    const { doc, selection } = get();
+    const page = activePage(get());
+    if (!doc || !page || !selection.length) return;
+
+    const patches: Record<ElementId, ElementPatch> = {};
+    const selected = page.elements.filter((e) => selection.includes(e.id) && !e.locked);
+    if (!selected.length) return;
+
+    if (selected.length === 1) {
+      // Align single element relative to PAGE
+      const el = selected[0]!;
+      let x = el.x;
+      let y = el.y;
+      if (op === 'left') x = 0;
+      if (op === 'center') x = Math.round((doc.width - el.w) / 2);
+      if (op === 'right') x = doc.width - el.w;
+      if (op === 'top') y = 0;
+      if (op === 'middle') y = Math.round((doc.height - el.h) / 2);
+      if (op === 'bottom') y = doc.height - el.h;
+      patches[el.id] = { x, y };
+    } else {
+      // Align multiple elements relative to SELECTION BOUNDS
+      const minX = Math.min(...selected.map((e) => e.x));
+      const maxX = Math.max(...selected.map((e) => e.x + e.w));
+      const minY = Math.min(...selected.map((e) => e.y));
+      const maxY = Math.max(...selected.map((e) => e.y + e.h));
+      const centerX = (minX + maxX) / 2;
+      const centerY = (minY + maxY) / 2;
+
+      for (const el of selected) {
+        let x = el.x;
+        let y = el.y;
+        if (op === 'left') x = minX;
+        if (op === 'center') x = Math.round(centerX - el.w / 2);
+        if (op === 'right') x = maxX - el.w;
+        if (op === 'top') y = minY;
+        if (op === 'middle') y = Math.round(centerY - el.h / 2);
+        if (op === 'bottom') y = maxY - el.h;
+        patches[el.id] = { x, y };
+      }
+    }
+
+    get().updateElements(patches, 'align');
+  },
+
+  distributeSelected: (axis) => {
+    const page = activePage(get());
+    const selection = get().selection;
+    if (!page || selection.length < 3) return;
+
+    const selected = page.elements.filter((e) => selection.includes(e.id) && !e.locked);
+    if (selected.length < 3) return;
+
+    const patches: Record<ElementId, ElementPatch> = {};
+
+    if (axis === 'horizontal') {
+      const sorted = [...selected].sort((a, b) => a.x - b.x);
+      const minX = sorted[0]!.x;
+      const lastEl = sorted[sorted.length - 1]!;
+      const maxX = lastEl.x + lastEl.w;
+      const totalElementsWidth = sorted.reduce((sum, e) => sum + e.w, 0);
+      const totalGap = maxX - minX - totalElementsWidth;
+      const gap = totalGap / (sorted.length - 1);
+
+      let currentX = minX;
+      for (const el of sorted) {
+        patches[el.id] = { x: Math.round(currentX) };
+        currentX += el.w + gap;
+      }
+    } else {
+      const sorted = [...selected].sort((a, b) => a.y - b.y);
+      const minY = sorted[0]!.y;
+      const lastEl = sorted[sorted.length - 1]!;
+      const maxY = lastEl.y + lastEl.h;
+      const totalElementsHeight = sorted.reduce((sum, e) => sum + e.h, 0);
+      const totalGap = maxY - minY - totalElementsHeight;
+      const gap = totalGap / (sorted.length - 1);
+
+      let currentY = minY;
+      for (const el of sorted) {
+        patches[el.id] = { y: Math.round(currentY) };
+        currentY += el.h + gap;
+      }
+    }
+
+    get().updateElements(patches, 'distribute');
   },
 }));

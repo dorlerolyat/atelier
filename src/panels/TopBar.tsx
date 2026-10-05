@@ -4,6 +4,7 @@ import { activePage, useEditor } from '@/editor/store';
 import { TextToolbar } from './TextToolbar';
 import { ShapeToolbar } from './ShapeToolbar';
 import { ImageToolbar } from './ImageToolbar';
+import { PositionToolbar } from './PositionToolbar';
 
 export function TopBar() {
   const doc = useEditor((s) => s.doc);
@@ -47,6 +48,7 @@ export function TopBar() {
 
       {/* Middle controls: Contextual properties of selection */}
       <div className="flex items-center gap-3">
+        {selected.length > 0 && <PositionToolbar />}
         {selected.length === 1 && firstSel && (
           <>
             {(firstSel.type === 'shape' || firstSel.type === 'svg') && <ShapeToolbar element={firstSel} />}
