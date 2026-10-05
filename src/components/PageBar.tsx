@@ -1,9 +1,70 @@
+import { useState, useRef, useEffect } from 'react';
 import { activePage, useEditor } from '@/editor/store';
 
 interface PageBarProps {
   viewMode?: 'canvas' | 'grid';
   onToggleViewMode?: (mode: 'canvas' | 'grid') => void;
 }
+
+interface PagePresetOption {
+  id: string;
+  name: string;
+  icon: string;
+  width: number;
+  height: number;
+  description: string;
+}
+
+const PAGE_PRESETS: PagePresetOption[] = [
+  {
+    id: 'doc',
+    name: 'Doc Page',
+    icon: '📄',
+    width: 810,
+    height: 1080,
+    description: 'Multi-page text or document workspace',
+  },
+  {
+    id: 'poster',
+    name: 'Poster / Book Cover',
+    icon: '🖼️',
+    width: 1080,
+    height: 1620,
+    description: 'Full-page graphic, book cover art, or poster',
+  },
+  {
+    id: 'social',
+    name: 'Instagram Post',
+    icon: '📱',
+    width: 1080,
+    height: 1080,
+    description: 'Square 1:1 graphics and artwork',
+  },
+  {
+    id: 'story',
+    name: 'Instagram Story',
+    icon: '📱',
+    width: 1080,
+    height: 1920,
+    description: 'Vertical 9:16 mobile graphic layout',
+  },
+  {
+    id: 'presentation',
+    name: 'Presentation Slide',
+    icon: '🖥️',
+    width: 1920,
+    height: 1080,
+    description: '16:9 widescreen presentation slide',
+  },
+  {
+    id: 'flyer',
+    name: 'Print Flyer (8.5×11")',
+    icon: '🖨️',
+    width: 816,
+    height: 1056,
+    description: 'Standard US Letter printable page',
+  },
+];
 
 export function PageBar({ viewMode = 'canvas', onToggleViewMode }: PageBarProps) {
   const doc = useEditor((s) => s.doc);
@@ -16,13 +77,44 @@ export function PageBar({ viewMode = 'canvas', onToggleViewMode }: PageBarProps)
   const movePage = useEditor((s) => s.movePage);
   const setPageBackground = useEditor((s) => s.setPageBackground);
 
+  const [showAddMenu, setShowAddMenu] = useState(false);
+  const [contextMenuPageId, setContextMenuPageId] = useState<string | null>(null);
+
+  const addMenuRef = useRef<HTMLDivElement>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
+        setShowAddMenu(false);
+      }
+      if (contextMenuRef.current && !contextMenuRef.current.contains(e.target as Node)) {
+        setContextMenuPageId(null);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   if (!doc || !page || !activePageId) return null;
 
   const pages = doc.pages;
   const currentIndex = pages.findIndex((p) => p.id === activePageId);
 
+  const handleSelectPreset = (preset: PagePresetOption) => {
+    addPage('#ffffff', preset.width, preset.height, preset.name);
+    setShowAddMenu(false);
+    if (viewMode === 'grid' && onToggleViewMode) onToggleViewMode('canvas');
+  };
+
+  const handleAddDefaultPage = () => {
+    addPage('#ffffff', doc.width, doc.height);
+    setShowAddMenu(false);
+    if (viewMode === 'grid' && onToggleViewMode) onToggleViewMode('canvas');
+  };
+
   return (
-    <div className="flex h-10 items-center justify-between border-t border-ink-800 bg-ink-900 px-4 text-xs text-ink-300 select-none">
+    <div className="relative flex h-10 items-center justify-between border-t border-ink-800 bg-ink-900 px-4 text-xs text-ink-300 select-none">
       {/* Left controls: Page switcher & View Mode Toggle */}
       <div className="flex items-center gap-2">
         <span className="font-medium text-white">
@@ -71,28 +163,95 @@ export function PageBar({ viewMode = 'canvas', onToggleViewMode }: PageBarProps)
         <div className="h-4 w-px bg-ink-800 mx-1" />
 
         {/* Page List Pills */}
-        <div className="flex items-center gap-1 max-w-xs overflow-x-auto">
-          {pages.map((p, idx) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => {
-                setActivePage(p.id);
-                if (viewMode === 'grid' && onToggleViewMode) onToggleViewMode('canvas');
-              }}
-              className={`rounded px-2 py-0.5 font-medium text-[11px] transition ${
-                p.id === activePageId
-                  ? 'bg-brand-600 text-white'
-                  : 'bg-ink-800 text-ink-400 hover:bg-ink-700 hover:text-white'
-              }`}
-            >
-              {idx + 1}
-            </button>
-          ))}
+        <div className="flex items-center gap-1 max-w-sm overflow-x-auto">
+          {pages.map((p, idx) => {
+            const isCurrent = p.id === activePageId;
+            return (
+              <div key={p.id} className="relative flex items-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePage(p.id);
+                    if (viewMode === 'grid' && onToggleViewMode) onToggleViewMode('canvas');
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setContextMenuPageId(p.id);
+                  }}
+                  className={`flex items-center gap-1.5 rounded px-2 py-0.5 font-medium text-[11px] transition ${
+                    isCurrent
+                      ? 'bg-brand-600 text-white shadow'
+                      : 'bg-ink-800 text-ink-400 hover:bg-ink-700 hover:text-white'
+                  }`}
+                >
+                  <span>{idx + 1}</span>
+                  {p.name && <span className="text-[10px] opacity-80 truncate max-w-[60px]">{p.name}</span>}
+                </button>
+
+                {/* Page Context Menu */}
+                {contextMenuPageId === p.id && (
+                  <div
+                    ref={contextMenuRef}
+                    className="absolute bottom-full left-0 mb-2 z-50 w-44 rounded-xl border border-ink-700 bg-ink-900 p-1.5 shadow-2xl space-y-0.5 text-ink-200"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        duplicatePage(p.id);
+                        setContextMenuPageId(null);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs hover:bg-ink-800 hover:text-white"
+                    >
+                      <span>📋</span>
+                      <span>Duplicate Page</span>
+                    </button>
+                    {pages.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          deletePage(p.id);
+                          setContextMenuPageId(null);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-red-400 hover:bg-red-500/20 hover:text-red-300"
+                      >
+                        <span>🗑️</span>
+                        <span>Delete Page</span>
+                      </button>
+                    )}
+                    <div className="my-1 border-t border-ink-800" />
+                    <button
+                      type="button"
+                      disabled={idx <= 0}
+                      onClick={() => {
+                        movePage(p.id, 'up');
+                        setContextMenuPageId(null);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs hover:bg-ink-800 hover:text-white disabled:opacity-30"
+                    >
+                      <span>←</span>
+                      <span>Move Left</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx >= pages.length - 1}
+                      onClick={() => {
+                        movePage(p.id, 'down');
+                        setContextMenuPageId(null);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs hover:bg-ink-800 hover:text-white disabled:opacity-30"
+                    >
+                      <span>→</span>
+                      <span>Move Right</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 
-      {/* Right controls: Page Background & Actions */}
+      {/* Right controls: Background & Add Page Split-Button */}
       <div className="flex items-center gap-3">
         {/* Background Color Picker */}
         <label className="flex items-center gap-1.5 cursor-pointer text-ink-400" title="Page Background Color">
@@ -104,28 +263,6 @@ export function PageBar({ viewMode = 'canvas', onToggleViewMode }: PageBarProps)
             className="size-5 cursor-pointer rounded border-0 bg-transparent p-0"
           />
         </label>
-
-        <div className="h-4 w-px bg-ink-800" />
-
-        {/* Re-order Page */}
-        <button
-          type="button"
-          disabled={currentIndex <= 0}
-          onClick={() => movePage(activePageId, 'up')}
-          className="rounded px-1.5 py-0.5 disabled:opacity-30 hover:bg-ink-800 hover:text-white"
-          title="Move Page Up"
-        >
-          ↑
-        </button>
-        <button
-          type="button"
-          disabled={currentIndex >= pages.length - 1}
-          onClick={() => movePage(activePageId, 'down')}
-          className="rounded px-1.5 py-0.5 disabled:opacity-30 hover:bg-ink-800 hover:text-white"
-          title="Move Page Down"
-        >
-          ↓
-        </button>
 
         <div className="h-4 w-px bg-ink-800" />
 
@@ -150,14 +287,73 @@ export function PageBar({ viewMode = 'canvas', onToggleViewMode }: PageBarProps)
 
         <div className="h-4 w-px bg-ink-800" />
 
-        {/* Add Page */}
-        <button
-          type="button"
-          onClick={() => addPage()}
-          className="rounded bg-brand-600 px-2.5 py-1 font-medium text-white hover:bg-brand-500"
-        >
-          + Add Page
-        </button>
+        {/* Add Page Split Button with Canva-Style Size Preset Popover */}
+        <div className="relative flex items-center" ref={addMenuRef}>
+          <button
+            type="button"
+            onClick={handleAddDefaultPage}
+            className="flex items-center rounded-l-lg bg-brand-600 px-2.5 py-1 font-semibold text-white shadow transition hover:bg-brand-500"
+            title="Add Page"
+          >
+            + Add Page
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAddMenu((prev) => !prev)}
+            className="flex items-center rounded-r-lg border-l border-brand-500 bg-brand-600 px-1.5 py-1 font-semibold text-white shadow transition hover:bg-brand-500"
+            title="Choose Page Size Preset"
+          >
+            <span className="text-[10px]">▾</span>
+          </button>
+
+          {/* Add Page Preset Popover */}
+          {showAddMenu && (
+            <div className="absolute bottom-full right-0 mb-2 z-50 w-72 rounded-2xl border border-ink-700 bg-ink-900 p-3 shadow-2xl space-y-2 text-ink-100">
+              <div className="flex items-center justify-between border-b border-ink-800 pb-2">
+                <span className="text-xs font-bold text-white uppercase tracking-wider">Select Page Size Preset</span>
+                <button
+                  type="button"
+                  onClick={() => setShowAddMenu(false)}
+                  className="text-ink-400 hover:text-white text-xs"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Preset Options List */}
+              <div className="space-y-1 max-h-64 overflow-y-auto pr-1">
+                <button
+                  type="button"
+                  onClick={handleAddDefaultPage}
+                  className="flex w-full items-start gap-2.5 rounded-xl border border-ink-800 bg-ink-950 p-2 text-left transition hover:border-brand-500 hover:bg-ink-800"
+                >
+                  <span className="text-xl">➕</span>
+                  <div>
+                    <div className="text-xs font-bold text-white">Same Size ({doc.width}×{doc.height}px)</div>
+                    <div className="text-[10px] text-ink-400">Match current project canvas dimensions</div>
+                  </div>
+                </button>
+
+                {PAGE_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => handleSelectPreset(p)}
+                    className="flex w-full items-start gap-2.5 rounded-xl border border-ink-800 bg-ink-950 p-2 text-left transition hover:border-brand-500 hover:bg-ink-800"
+                  >
+                    <span className="text-xl">{p.icon}</span>
+                    <div>
+                      <div className="text-xs font-bold text-white">{p.name}</div>
+                      <div className="text-[10px] text-ink-400">
+                        {p.width}×{p.height}px · {p.description}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

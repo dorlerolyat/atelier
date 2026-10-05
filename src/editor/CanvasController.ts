@@ -89,13 +89,16 @@ export class CanvasController {
     const page = activePage(state);
     if (!doc || !page) return;
 
-    if (doc.width !== this.pageSize.w || doc.height !== this.pageSize.h) {
-      this.pageSize = { w: doc.width, h: doc.height };
+    const pageW = page.width ?? doc.width;
+    const pageH = page.height ?? doc.height;
+
+    if (pageW !== this.pageSize.w || pageH !== this.pageSize.h) {
+      this.pageSize = { w: pageW, h: pageH };
       this.canvas.clipPath = new Rect({
         left: 0,
         top: 0,
-        width: doc.width,
-        height: doc.height,
+        width: pageW,
+        height: pageH,
         originX: 'left',
         originY: 'top',
       });

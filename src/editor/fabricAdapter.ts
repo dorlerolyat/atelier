@@ -46,11 +46,35 @@ export async function createFabricObjectAsync(el: Element): Promise<FabricObject
     applyElement(img, el);
     obj = img;
   } else if (el.type === 'document') {
-    const pageSrc = el.pages[el.currentPageIndex] || el.pages[0] || '';
-    const img = await FabricImage.fromURL(pageSrc, { crossOrigin: 'anonymous' });
-    img.set({ ...COMMON });
-    applyElement(img, el);
-    obj = img;
+    if (el.pages.length > 1) {
+      const pageImages: FabricImage[] = [];
+      let currentY = 0;
+      const gap = 16;
+      for (const pageSrc of el.pages) {
+        const img = await FabricImage.fromURL(pageSrc, { crossOrigin: 'anonymous' });
+        const aspect = (img.height || 1) / (img.width || 1);
+        const w = el.w;
+        const h = Math.round(w * aspect);
+        img.set({
+          left: 0,
+          top: currentY,
+          scaleX: w / (img.width || 1),
+          scaleY: h / (img.height || 1),
+          originX: 'left',
+          originY: 'top',
+        });
+        pageImages.push(img);
+        currentY += h + gap;
+      }
+      obj = new Group(pageImages, { ...COMMON });
+      applyElement(obj, el);
+    } else {
+      const pageSrc = el.pages[el.currentPageIndex] || el.pages[0] || '';
+      const img = await FabricImage.fromURL(pageSrc, { crossOrigin: 'anonymous' });
+      img.set({ ...COMMON });
+      applyElement(img, el);
+      obj = img;
+    }
   } else if (el.type === 'svg') {
     const parsed = await loadSVGFromString(el.svgString);
     const validObjects = parsed.objects.filter((o): o is FabricObject => o !== null);

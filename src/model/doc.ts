@@ -92,7 +92,10 @@ export type ElementType = Element['type'];
 
 export interface Page {
   id: string;
+  name?: string;
   background: string;
+  width?: number;
+  height?: number;
   elements: Element[];
 }
 

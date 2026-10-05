@@ -51,7 +51,7 @@ export interface EditorState {
 
   // Page management
   setActivePage: (pageId: string) => void;
-  addPage: (background?: string) => void;
+  addPage: (background?: string, width?: number, height?: number, name?: string) => void;
   duplicatePage: (pageId: string) => void;
   deletePage: (pageId: string) => void;
   movePage: (pageId: string, direction: 'up' | 'down') => void;
@@ -265,10 +265,17 @@ export const useEditor = create<EditorState>()((set, get) => ({
     }
   },
 
-  addPage: (background = '#ffffff') => {
+  addPage: (background = '#ffffff', width?: number, height?: number, name?: string) => {
     const pid = newId();
     get().commit((doc) => {
-      doc.pages.push({ id: pid, background, elements: [] });
+      doc.pages.push({
+        id: pid,
+        background,
+        width: width ?? doc.width,
+        height: height ?? doc.height,
+        name,
+        elements: [],
+      });
     });
     set({ activePageId: pid, selection: [] });
   },
@@ -281,6 +288,9 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const copy: Page = {
       id: newPid,
       background: srcPage.background,
+      width: srcPage.width,
+      height: srcPage.height,
+      name: srcPage.name ? `${srcPage.name} (Copy)` : undefined,
       elements: srcPage.elements.map((e) => cloneElement(e, 0)),
     };
     get().commit((docDraft) => {
