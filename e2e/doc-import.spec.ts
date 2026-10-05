@@ -35,6 +35,6 @@ test.describe('Document Import E2E', () => {
 
     // Switch to Layers tab and verify imported layer exists
     await page.getByRole('button', { name: /layers/i }).click();
-    await expect(page.getByText(/Heading 1/)).toBeVisible();
+    await expect(page.getByText(/Text Frame/)).toBeVisible();
   });
 });

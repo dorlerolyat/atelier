@@ -43,8 +43,8 @@ function stripMarkdownSyntax(raw: string): { cleanText: string; isBold: boolean;
 }
 
 /**
- * Parses a Markdown or plain text document into a single continuous vertical document workspace page,
- * grouping paragraphs per page into cohesive page body text blocks.
+ * Parses a Markdown or plain text document into a single continuous vertical document workspace page.
+ * Creates EXACTLY ONE unified text frame per paper page card (combining headings, paragraphs, and lists).
  */
 export function parseMarkdownToDocumentPage(
   content: string,
@@ -52,77 +52,29 @@ export function parseMarkdownToDocumentPage(
   singlePageHeight = 1080,
   pageGap = 40,
   startPage = 1,
-  endPage = 500,
+  endPage = 10000,
 ): Page {
   const tokens = lexer(content);
   const elements: Element[] = [];
 
+  const pageContentBlocks: Map<number, string[]> = new Map();
   let pageIndex = 0;
   let currentY = 80;
   const contentWidth = pageWidth - 140;
   const marginX = 70;
 
-  let currentBodyY = 80;
-  let currentBodyParts: string[] = [];
-
-  function flushBody() {
-    if (currentBodyParts.length === 0) return;
-    const fullText = currentBodyParts.join('\n\n');
-    currentBodyParts = [];
-
-    const displayPageIndex = pageIndex + 1;
-    if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
-      const lines = fullText.split('\n');
-      const fontSize = 18;
-      let totalLines = 0;
-      for (const line of lines) {
-        if (!line.trim()) {
-          totalLines += 0.5;
-          continue;
-        }
-        const charsPerLine = Math.max(35, Math.floor(contentWidth / (fontSize * 0.52)));
-        totalLines += Math.max(1, Math.ceil(line.length / charsPerLine));
-      }
-      const h = Math.ceil(totalLines * fontSize * 1.45);
-
-      elements.push({
-        id: newId(),
-        type: 'text',
-        name: `Page ${displayPageIndex} Body`,
-        x: marginX,
-        y: currentBodyY,
-        w: contentWidth,
-        h,
-        rotation: 0,
-        opacity: 1,
-        locked: false,
-        hidden: false,
-        fontFamily: "'Inter', sans-serif",
-        fontSize,
-        fontWeight: 400,
-        fontStyle: 'normal',
-        underline: false,
-        color: '#1E293B',
-        align: 'left',
-        lineHeight: 1.45,
-        letterSpacing: 0,
-        text: fullText,
-      });
-    }
-  }
-
-  function advancePage() {
-    flushBody();
-    pageIndex++;
-    currentY = pageIndex * (singlePageHeight + pageGap) + 80;
-    currentBodyY = currentY;
-  }
-
-  function checkY(neededHeight: number) {
+  function appendTextToPage(text: string, neededHeight: number) {
     const pageBottom = pageIndex * (singlePageHeight + pageGap) + singlePageHeight - 80;
     if (currentY + neededHeight > pageBottom) {
-      advancePage();
+      pageIndex++;
+      currentY = pageIndex * (singlePageHeight + pageGap) + 80;
     }
+
+    if (!pageContentBlocks.has(pageIndex)) {
+      pageContentBlocks.set(pageIndex, []);
+    }
+    pageContentBlocks.get(pageIndex)!.push(text);
+    currentY += neededHeight;
   }
 
   for (const token of tokens) {
@@ -130,43 +82,13 @@ export function parseMarkdownToDocumentPage(
       const { cleanText } = stripMarkdownSyntax(token.text);
       if (!cleanText) continue;
 
-      const fontSize = token.depth === 1 ? 38 : token.depth === 2 ? 28 : 22;
+      const fontSize = token.depth === 1 ? 32 : token.depth === 2 ? 24 : 20;
       const charsPerLine = Math.max(30, Math.floor(contentWidth / (fontSize * 0.55)));
       const linesCount = Math.max(1, Math.ceil(cleanText.length / charsPerLine));
-      const h = Math.ceil(linesCount * fontSize * 1.3);
+      const h = Math.ceil(linesCount * fontSize * 1.3) + 20;
 
-      checkY(h + 24);
-      flushBody();
-
-      const displayPageIndex = pageIndex + 1;
-      if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
-        elements.push({
-          id: newId(),
-          type: 'text',
-          name: `Heading ${token.depth}: ${cleanText.slice(0, 20)}`,
-          x: marginX,
-          y: currentY,
-          w: contentWidth,
-          h,
-          rotation: 0,
-          opacity: 1,
-          locked: false,
-          hidden: false,
-          fontFamily: "'Inter', sans-serif",
-          fontSize,
-          fontWeight: token.depth === 1 ? 900 : 700,
-          fontStyle: 'normal',
-          underline: false,
-          color: '#0F172A',
-          align: 'left',
-          lineHeight: 1.2,
-          letterSpacing: 0,
-          text: cleanText,
-        });
-      }
-
-      currentY += h + 24;
-      currentBodyY = currentY;
+      const formattedHeading = token.depth <= 2 ? cleanText.toUpperCase() : cleanText;
+      appendTextToPage(formattedHeading, h);
     } else if (token.type === 'paragraph') {
       const { cleanText } = stripMarkdownSyntax(token.text);
       if (!cleanText) continue;
@@ -174,15 +96,9 @@ export function parseMarkdownToDocumentPage(
       const fontSize = 18;
       const charsPerLine = Math.max(35, Math.floor(contentWidth / (fontSize * 0.52)));
       const linesCount = Math.max(1, Math.ceil(cleanText.length / charsPerLine));
-      const h = Math.ceil(linesCount * fontSize * 1.45);
+      const h = Math.ceil(linesCount * fontSize * 1.45) + 16;
 
-      checkY(h + 18);
-
-      if (currentBodyParts.length === 0) {
-        currentBodyY = currentY;
-      }
-      currentBodyParts.push(cleanText);
-      currentY += h + 18;
+      appendTextToPage(cleanText, h);
     } else if (token.type === 'list') {
       for (const item of token.items) {
         const { cleanText } = stripMarkdownSyntax(item.text);
@@ -192,20 +108,46 @@ export function parseMarkdownToDocumentPage(
         const fullText = `• ${cleanText}`;
         const charsPerLine = Math.max(35, Math.floor((contentWidth - 20) / (fontSize * 0.52)));
         const linesCount = Math.max(1, Math.ceil(fullText.length / charsPerLine));
-        const h = Math.ceil(linesCount * fontSize * 1.4);
+        const h = Math.ceil(linesCount * fontSize * 1.4) + 10;
 
-        checkY(h + 12);
-
-        if (currentBodyParts.length === 0) {
-          currentBodyY = currentY;
-        }
-        currentBodyParts.push(fullText);
-        currentY += h + 12;
+        appendTextToPage(fullText, h);
       }
     }
   }
 
-  flushBody();
+  // Generate EXACTLY ONE unified TextElement frame per paper page card
+  for (const [pIdx, blocks] of pageContentBlocks.entries()) {
+    const displayPageIndex = pIdx + 1;
+    if (displayPageIndex < startPage || displayPageIndex > endPage) continue;
+    if (blocks.length === 0) continue;
+
+    const fullPageText = blocks.join('\n\n');
+    const topY = pIdx * (singlePageHeight + pageGap) + 80;
+
+    elements.push({
+      id: newId(),
+      type: 'text',
+      name: `Page ${displayPageIndex} Text Frame`,
+      x: marginX,
+      y: topY,
+      w: contentWidth,
+      h: singlePageHeight - 160,
+      rotation: 0,
+      opacity: 1,
+      locked: false,
+      hidden: false,
+      fontFamily: "'Inter', sans-serif",
+      fontSize: 18,
+      fontWeight: 400,
+      fontStyle: 'normal',
+      underline: false,
+      color: '#1E293B',
+      align: 'left',
+      lineHeight: 1.45,
+      letterSpacing: 0,
+      text: fullPageText,
+    });
+  }
 
   const numDocPages = Math.max(1, pageIndex + 1);
   const totalHeight = Math.max(singlePageHeight, numDocPages * singlePageHeight + (numDocPages - 1) * pageGap);
@@ -225,8 +167,8 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
 }
 
 /**
- * Parses a Word .docx document into a single continuous vertical document workspace page,
- * grouping paragraphs per page into cohesive page body text blocks.
+ * Parses a Word .docx document into a single continuous vertical document workspace page.
+ * Creates EXACTLY ONE unified text frame per paper page card.
  */
 export async function parseDocxToDocumentPage(
   arrayBuffer: ArrayBuffer,
@@ -234,7 +176,7 @@ export async function parseDocxToDocumentPage(
   singlePageHeight = 1080,
   pageGap = 40,
   startPage = 1,
-  endPage = 500,
+  endPage = 10000,
 ): Promise<Page> {
   const result = await mammoth.convertToHtml({ arrayBuffer });
   const html = result.value;
@@ -243,72 +185,24 @@ export async function parseDocxToDocumentPage(
   const doc = parser.parseFromString(html, 'text/html');
   const elements: Element[] = [];
 
+  const pageContentBlocks: Map<number, string[]> = new Map();
   let pageIndex = 0;
   let currentY = 80;
   const contentWidth = pageWidth - 140;
   const marginX = 70;
 
-  let currentBodyY = 80;
-  let currentBodyParts: string[] = [];
-
-  function flushBody() {
-    if (currentBodyParts.length === 0) return;
-    const fullText = currentBodyParts.join('\n\n');
-    currentBodyParts = [];
-
-    const displayPageIndex = pageIndex + 1;
-    if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
-      const lines = fullText.split('\n');
-      const fontSize = 18;
-      let totalLines = 0;
-      for (const line of lines) {
-        if (!line.trim()) {
-          totalLines += 0.5;
-          continue;
-        }
-        const charsPerLine = Math.max(35, Math.floor(contentWidth / (fontSize * 0.52)));
-        totalLines += Math.max(1, Math.ceil(line.length / charsPerLine));
-      }
-      const h = Math.ceil(totalLines * fontSize * 1.45);
-
-      elements.push({
-        id: newId(),
-        type: 'text',
-        name: `Page ${displayPageIndex} Body`,
-        x: marginX,
-        y: currentBodyY,
-        w: contentWidth,
-        h,
-        rotation: 0,
-        opacity: 1,
-        locked: false,
-        hidden: false,
-        fontFamily: "'Inter', sans-serif",
-        fontSize,
-        fontWeight: 400,
-        fontStyle: 'normal',
-        underline: false,
-        color: '#1E293B',
-        align: 'left',
-        lineHeight: 1.45,
-        letterSpacing: 0,
-        text: fullText,
-      });
-    }
-  }
-
-  function advancePage() {
-    flushBody();
-    pageIndex++;
-    currentY = pageIndex * (singlePageHeight + pageGap) + 80;
-    currentBodyY = currentY;
-  }
-
-  function checkY(neededHeight: number) {
+  function appendTextToPage(text: string, neededHeight: number) {
     const pageBottom = pageIndex * (singlePageHeight + pageGap) + singlePageHeight - 80;
     if (currentY + neededHeight > pageBottom) {
-      advancePage();
+      pageIndex++;
+      currentY = pageIndex * (singlePageHeight + pageGap) + 80;
     }
+
+    if (!pageContentBlocks.has(pageIndex)) {
+      pageContentBlocks.set(pageIndex, []);
+    }
+    pageContentBlocks.get(pageIndex)!.push(text);
+    currentY += neededHeight;
   }
 
   const nodes = Array.from(doc.body.childNodes);
@@ -320,53 +214,20 @@ export async function parseDocxToDocumentPage(
     if (!text) continue;
 
     if (tagName === 'h1' || tagName === 'h2' || tagName === 'h3') {
-      const fontSize = tagName === 'h1' ? 38 : tagName === 'h2' ? 28 : 22;
+      const fontSize = tagName === 'h1' ? 32 : tagName === 'h2' ? 24 : 20;
       const charsPerLine = Math.max(30, Math.floor(contentWidth / (fontSize * 0.55)));
       const linesCount = Math.max(1, Math.ceil(text.length / charsPerLine));
-      const h = Math.ceil(linesCount * fontSize * 1.3);
-      checkY(h + 20);
-      flushBody();
+      const h = Math.ceil(linesCount * fontSize * 1.3) + 20;
 
-      const displayPageIndex = pageIndex + 1;
-      if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
-        elements.push({
-          id: newId(),
-          type: 'text',
-          name: `Heading ${tagName.toUpperCase()}`,
-          x: marginX,
-          y: currentY,
-          w: contentWidth,
-          h,
-          rotation: 0,
-          opacity: 1,
-          locked: false,
-          hidden: false,
-          fontFamily: "'Inter', sans-serif",
-          fontSize,
-          fontWeight: 700,
-          fontStyle: 'normal',
-          underline: false,
-          color: '#0F172A',
-          align: 'left',
-          lineHeight: 1.2,
-          letterSpacing: 0,
-          text,
-        });
-      }
-      currentY += h + 20;
-      currentBodyY = currentY;
+      const formattedHeading = tagName === 'h1' || tagName === 'h2' ? text.toUpperCase() : text;
+      appendTextToPage(formattedHeading, h);
     } else if (tagName === 'p') {
       const fontSize = 18;
       const charsPerLine = Math.max(35, Math.floor(contentWidth / (fontSize * 0.52)));
       const linesCount = Math.max(1, Math.ceil(text.length / charsPerLine));
-      const h = Math.ceil(linesCount * fontSize * 1.45);
-      checkY(h + 16);
+      const h = Math.ceil(linesCount * fontSize * 1.45) + 16;
 
-      if (currentBodyParts.length === 0) {
-        currentBodyY = currentY;
-      }
-      currentBodyParts.push(text);
-      currentY += h + 16;
+      appendTextToPage(text, h);
     } else if (tagName === 'ul' || tagName === 'ol') {
       const lis = Array.from(el.querySelectorAll('li'));
       for (const li of lis) {
@@ -374,19 +235,46 @@ export async function parseDocxToDocumentPage(
         const fontSize = 18;
         const charsPerLine = Math.max(35, Math.floor((contentWidth - 20) / (fontSize * 0.52)));
         const linesCount = Math.max(1, Math.ceil(liText.length / charsPerLine));
-        const h = Math.ceil(linesCount * fontSize * 1.4);
-        checkY(h + 10);
+        const h = Math.ceil(linesCount * fontSize * 1.4) + 10;
 
-        if (currentBodyParts.length === 0) {
-          currentBodyY = currentY;
-        }
-        currentBodyParts.push(liText);
-        currentY += h + 10;
+        appendTextToPage(liText, h);
       }
     }
   }
 
-  flushBody();
+  // Generate EXACTLY ONE unified TextElement frame per paper page card
+  for (const [pIdx, blocks] of pageContentBlocks.entries()) {
+    const displayPageIndex = pIdx + 1;
+    if (displayPageIndex < startPage || displayPageIndex > endPage) continue;
+    if (blocks.length === 0) continue;
+
+    const fullPageText = blocks.join('\n\n');
+    const topY = pIdx * (singlePageHeight + pageGap) + 80;
+
+    elements.push({
+      id: newId(),
+      type: 'text',
+      name: `Page ${displayPageIndex} Text Frame`,
+      x: marginX,
+      y: topY,
+      w: contentWidth,
+      h: singlePageHeight - 160,
+      rotation: 0,
+      opacity: 1,
+      locked: false,
+      hidden: false,
+      fontFamily: "'Inter', sans-serif",
+      fontSize: 18,
+      fontWeight: 400,
+      fontStyle: 'normal',
+      underline: false,
+      color: '#1E293B',
+      align: 'left',
+      lineHeight: 1.45,
+      letterSpacing: 0,
+      text: fullPageText,
+    });
+  }
 
   const numDocPages = Math.max(1, pageIndex + 1);
   const totalHeight = Math.max(singlePageHeight, numDocPages * singlePageHeight + (numDocPages - 1) * pageGap);
@@ -412,7 +300,7 @@ export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810
 export async function parsePdfToDocumentPage(
   arrayBuffer: ArrayBuffer,
   startPage = 1,
-  endPage = 50,
+  endPage = 10000,
   singlePageHeight = 1080,
   pageGap = 40,
 ): Promise<Page> {
@@ -485,7 +373,7 @@ export async function parsePdfToDocumentPage(
 export async function parsePdfToPages(
   arrayBuffer: ArrayBuffer,
   startPage = 1,
-  endPage = 50,
+  endPage = 10000,
 ): Promise<ImportedDocumentResult> {
   const docPage = await parsePdfToDocumentPage(arrayBuffer, startPage, endPage);
   return {

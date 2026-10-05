@@ -18,8 +18,6 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
   const commit = useEditor((s) => s.commit);
 
   const [mode, setMode] = useState<'container' | 'pages'>('pages');
-  const [startPage, setStartPage] = useState<number>(1);
-  const [endPage, setEndPage] = useState<number>(50);
   const [importing, setImporting] = useState<boolean>(false);
 
   const setActivePage = useEditor((s) => s.setActivePage);
@@ -41,13 +39,13 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
         let docWorkspacePage;
         if (isPdf) {
           const buffer = await file.arrayBuffer();
-          docWorkspacePage = await parsePdfToDocumentPage(buffer, startPage, endPage);
+          docWorkspacePage = await parsePdfToDocumentPage(buffer, 1, 10000);
         } else if (fileName.toLowerCase().endsWith('.docx')) {
           const buffer = await file.arrayBuffer();
-          docWorkspacePage = await parseDocxToDocumentPage(buffer, doc.width, doc.height, 40, startPage, endPage);
+          docWorkspacePage = await parseDocxToDocumentPage(buffer, doc.width, doc.height, 40, 1, 10000);
         } else {
           const text = await file.text();
-          docWorkspacePage = parseMarkdownToDocumentPage(text, doc.width, doc.height, 40, startPage, endPage);
+          docWorkspacePage = parseMarkdownToDocumentPage(text, doc.width, doc.height, 40, 1, 10000);
         }
 
         if (docWorkspacePage) {
@@ -127,35 +125,6 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
             </div>
           </div>
         </div>
-
-        {/* Page Range Filter for Extracting Document Pages */}
-        {mode === 'pages' && (
-          <div className="rounded-xl border border-ink-800 bg-ink-950 p-3 space-y-2">
-            <label className="text-[11px] font-semibold text-ink-400 block">Extract Page Range</label>
-            <div className="flex items-center gap-3 text-xs">
-              <div className="flex items-center gap-1.5">
-                <span className="text-ink-400">From Page</span>
-                <input
-                  type="number"
-                  min={1}
-                  value={startPage}
-                  onChange={(e) => setStartPage(parseInt(e.target.value) || 1)}
-                  className="w-16 rounded border border-ink-800 bg-ink-900 px-2 py-1 text-center text-white"
-                />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-ink-400">To Page</span>
-                <input
-                  type="number"
-                  min={startPage}
-                  value={endPage}
-                  onChange={(e) => setEndPage(parseInt(e.target.value) || 50)}
-                  className="w-16 rounded border border-ink-800 bg-ink-900 px-2 py-1 text-center text-white"
-                />
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Modal Actions */}
         <div className="flex items-center justify-end gap-3 border-t border-ink-800 pt-4">
