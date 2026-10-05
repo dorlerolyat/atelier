@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useEditor } from '@/editor/store';
 import {
-  parseDocxToPages,
+  parseDocxToDocumentPage,
   parseDocumentToContainer,
-  parseMarkdownToPages,
-  parsePdfToPages,
+  parseMarkdownToDocumentPage,
+  parsePdfToDocumentPage,
 } from '@/platform/docImport';
 
 interface ImportDocModalProps {
@@ -37,34 +37,29 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
         const docEl = await parseDocumentToContainer(file, doc.width, doc.height);
         addElements([docEl]);
       } else {
-        // Extract document as native editable Atelier pages
-        let generatedPages = [];
+        // Extract document as continuous vertical document workspace page
+        let docWorkspacePage;
         if (isPdf) {
           const buffer = await file.arrayBuffer();
-          const res = await parsePdfToPages(buffer, startPage, endPage);
-          generatedPages = res.pages;
+          docWorkspacePage = await parsePdfToDocumentPage(buffer, startPage, endPage);
         } else if (fileName.toLowerCase().endsWith('.docx')) {
           const buffer = await file.arrayBuffer();
-          const allPages = await parseDocxToPages(buffer, doc.width, doc.height);
-          generatedPages = allPages.slice(Math.max(0, startPage - 1), endPage);
+          docWorkspacePage = await parseDocxToDocumentPage(buffer, doc.width, doc.height, 40, startPage, endPage);
         } else {
           const text = await file.text();
-          const allPages = parseMarkdownToPages(text, doc.width, doc.height);
-          generatedPages = allPages.slice(Math.max(0, startPage - 1), endPage);
+          docWorkspacePage = parseMarkdownToDocumentPage(text, doc.width, doc.height, 40, startPage, endPage);
         }
 
-        if (generatedPages.length > 0) {
-          const firstPageId = generatedPages[0]?.id;
+        if (docWorkspacePage) {
+          const newPageId = docWorkspacePage.id;
           commit((d) => {
             if (d.pages.length === 1 && d.pages[0]?.elements.length === 0) {
-              d.pages = generatedPages;
+              d.pages = [docWorkspacePage];
             } else {
-              d.pages.push(...generatedPages);
+              d.pages.push(docWorkspacePage);
             }
           });
-          if (firstPageId) {
-            setActivePage(firstPageId);
-          }
+          setActivePage(newPageId);
         }
       }
       onClose();

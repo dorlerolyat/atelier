@@ -43,32 +43,30 @@ function stripMarkdownSyntax(raw: string): { cleanText: string; isBold: boolean;
 }
 
 /**
- * Parses a Markdown or plain text document into structured Atelier canvas pages with native editable TextElements.
+ * Parses a Markdown or plain text document into a single continuous vertical document workspace page
+ * with native editable TextElements separated vertically across standard paper page breaks (40px gap).
  */
-export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeight = 1080): Page[] {
+export function parseMarkdownToDocumentPage(
+  content: string,
+  pageWidth = 810,
+  singlePageHeight = 1080,
+  pageGap = 40,
+  startPage = 1,
+  endPage = 500,
+): Page {
   const tokens = lexer(content);
-  const pages: Page[] = [];
+  const elements: Element[] = [];
 
-  let currentElements: Element[] = [];
+  let pageIndex = 0;
   let currentY = 80;
   const contentWidth = pageWidth - 140;
   const marginX = 70;
 
-  function pushPage() {
-    pages.push({
-      id: newId(),
-      background: '#FFFFFF',
-      width: pageWidth,
-      height: pageHeight,
-      elements: currentElements,
-    });
-    currentElements = [];
-    currentY = 80;
-  }
-
   function checkY(neededHeight: number) {
-    if (currentY + neededHeight > pageHeight - 80) {
-      pushPage();
+    const pageBottom = pageIndex * (singlePageHeight + pageGap) + singlePageHeight - 80;
+    if (currentY + neededHeight > pageBottom) {
+      pageIndex++;
+      currentY = pageIndex * (singlePageHeight + pageGap) + 80;
     }
   }
 
@@ -84,29 +82,32 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
 
       checkY(h + 24);
 
-      currentElements.push({
-        id: newId(),
-        type: 'text',
-        name: `Heading ${token.depth}: ${cleanText.slice(0, 20)}`,
-        x: marginX,
-        y: currentY,
-        w: contentWidth,
-        h,
-        rotation: 0,
-        opacity: 1,
-        locked: false,
-        hidden: false,
-        fontFamily: "'Inter', sans-serif",
-        fontSize,
-        fontWeight: token.depth === 1 ? 900 : 700,
-        fontStyle: 'normal',
-        underline: false,
-        color: '#0F172A',
-        align: 'left',
-        lineHeight: 1.2,
-        letterSpacing: 0,
-        text: cleanText,
-      });
+      const displayPageIndex = pageIndex + 1;
+      if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
+        elements.push({
+          id: newId(),
+          type: 'text',
+          name: `Heading ${token.depth}: ${cleanText.slice(0, 20)}`,
+          x: marginX,
+          y: currentY,
+          w: contentWidth,
+          h,
+          rotation: 0,
+          opacity: 1,
+          locked: false,
+          hidden: false,
+          fontFamily: "'Inter', sans-serif",
+          fontSize,
+          fontWeight: token.depth === 1 ? 900 : 700,
+          fontStyle: 'normal',
+          underline: false,
+          color: '#0F172A',
+          align: 'left',
+          lineHeight: 1.2,
+          letterSpacing: 0,
+          text: cleanText,
+        });
+      }
 
       currentY += h + 24;
     } else if (token.type === 'paragraph') {
@@ -120,29 +121,32 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
 
       checkY(h + 18);
 
-      currentElements.push({
-        id: newId(),
-        type: 'text',
-        name: `Paragraph: ${cleanText.slice(0, 20)}`,
-        x: marginX,
-        y: currentY,
-        w: contentWidth,
-        h,
-        rotation: 0,
-        opacity: 1,
-        locked: false,
-        hidden: false,
-        fontFamily: "'Inter', sans-serif",
-        fontSize,
-        fontWeight: isBold ? 700 : 400,
-        fontStyle: isItalic ? 'italic' : 'normal',
-        underline: false,
-        color: '#1E293B',
-        align: 'left',
-        lineHeight: 1.45,
-        letterSpacing: 0,
-        text: cleanText,
-      });
+      const displayPageIndex = pageIndex + 1;
+      if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
+        elements.push({
+          id: newId(),
+          type: 'text',
+          name: `Paragraph: ${cleanText.slice(0, 20)}`,
+          x: marginX,
+          y: currentY,
+          w: contentWidth,
+          h,
+          rotation: 0,
+          opacity: 1,
+          locked: false,
+          hidden: false,
+          fontFamily: "'Inter', sans-serif",
+          fontSize,
+          fontWeight: isBold ? 700 : 400,
+          fontStyle: isItalic ? 'italic' : 'normal',
+          underline: false,
+          color: '#1E293B',
+          align: 'left',
+          lineHeight: 1.45,
+          letterSpacing: 0,
+          text: cleanText,
+        });
+      }
 
       currentY += h + 18;
     } else if (token.type === 'list') {
@@ -158,73 +162,83 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
 
         checkY(h + 12);
 
-        currentElements.push({
-          id: newId(),
-          type: 'text',
-          name: `List Item: ${cleanText.slice(0, 20)}`,
-          x: marginX + 20,
-          y: currentY,
-          w: contentWidth - 20,
-          h,
-          rotation: 0,
-          opacity: 1,
-          locked: false,
-          hidden: false,
-          fontFamily: "'Inter', sans-serif",
-          fontSize,
-          fontWeight: 400,
-          fontStyle: 'normal',
-          underline: false,
-          color: '#1E293B',
-          align: 'left',
-          lineHeight: 1.4,
-          letterSpacing: 0,
-          text: fullText,
-        });
+        const displayPageIndex = pageIndex + 1;
+        if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
+          elements.push({
+            id: newId(),
+            type: 'text',
+            name: `List Item: ${cleanText.slice(0, 20)}`,
+            x: marginX + 20,
+            y: currentY,
+            w: contentWidth - 20,
+            h,
+            rotation: 0,
+            opacity: 1,
+            locked: false,
+            hidden: false,
+            fontFamily: "'Inter', sans-serif",
+            fontSize,
+            fontWeight: 400,
+            fontStyle: 'normal',
+            underline: false,
+            color: '#1E293B',
+            align: 'left',
+            lineHeight: 1.4,
+            letterSpacing: 0,
+            text: fullText,
+          });
+        }
 
         currentY += h + 12;
       }
     }
   }
 
-  if (currentElements.length > 0 || pages.length === 0) {
-    pushPage();
-  }
+  const numDocPages = Math.max(1, pageIndex + 1);
+  const totalHeight = Math.max(singlePageHeight, numDocPages * singlePageHeight + (numDocPages - 1) * pageGap);
 
-  return pages;
+  return {
+    id: newId(),
+    name: 'Document Workspace',
+    background: '#FFFFFF',
+    width: pageWidth,
+    height: totalHeight,
+    elements,
+  };
+}
+
+export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeight = 1080): Page[] {
+  return [parseMarkdownToDocumentPage(content, pageWidth, pageHeight)];
 }
 
 /**
- * Parses a Word .docx document into structured Atelier canvas pages.
+ * Parses a Word .docx document into a single continuous vertical document workspace page.
  */
-export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810, pageHeight = 1080): Promise<Page[]> {
+export async function parseDocxToDocumentPage(
+  arrayBuffer: ArrayBuffer,
+  pageWidth = 810,
+  singlePageHeight = 1080,
+  pageGap = 40,
+  startPage = 1,
+  endPage = 500,
+): Promise<Page> {
   const result = await mammoth.convertToHtml({ arrayBuffer });
   const html = result.value;
 
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
-  const pages: Page[] = [];
+  const elements: Element[] = [];
 
-  let currentElements: Element[] = [];
+  let pageIndex = 0;
   let currentY = 80;
   const contentWidth = pageWidth - 140;
   const marginX = 70;
 
-  function pushPage() {
-    pages.push({
-      id: newId(),
-      background: '#FFFFFF',
-      width: pageWidth,
-      height: pageHeight,
-      elements: currentElements,
-    });
-    currentElements = [];
-    currentY = 80;
-  }
-
   function checkY(neededHeight: number) {
-    if (currentY + neededHeight > pageHeight - 80) {
-      pushPage();
+    const pageBottom = pageIndex * (singlePageHeight + pageGap) + singlePageHeight - 80;
+    if (currentY + neededHeight > pageBottom) {
+      pageIndex++;
+      currentY = pageIndex * (singlePageHeight + pageGap) + 80;
     }
   }
 
@@ -243,29 +257,32 @@ export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810
       const h = Math.ceil(linesCount * fontSize * 1.3);
       checkY(h + 20);
 
-      currentElements.push({
-        id: newId(),
-        type: 'text',
-        name: `Heading ${tagName.toUpperCase()}`,
-        x: marginX,
-        y: currentY,
-        w: contentWidth,
-        h,
-        rotation: 0,
-        opacity: 1,
-        locked: false,
-        hidden: false,
-        fontFamily: "'Inter', sans-serif",
-        fontSize,
-        fontWeight: 700,
-        fontStyle: 'normal',
-        underline: false,
-        color: '#0F172A',
-        align: 'left',
-        lineHeight: 1.2,
-        letterSpacing: 0,
-        text,
-      });
+      const displayPageIndex = pageIndex + 1;
+      if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
+        elements.push({
+          id: newId(),
+          type: 'text',
+          name: `Heading ${tagName.toUpperCase()}`,
+          x: marginX,
+          y: currentY,
+          w: contentWidth,
+          h,
+          rotation: 0,
+          opacity: 1,
+          locked: false,
+          hidden: false,
+          fontFamily: "'Inter', sans-serif",
+          fontSize,
+          fontWeight: 700,
+          fontStyle: 'normal',
+          underline: false,
+          color: '#0F172A',
+          align: 'left',
+          lineHeight: 1.2,
+          letterSpacing: 0,
+          text,
+        });
+      }
       currentY += h + 20;
     } else if (tagName === 'p') {
       const fontSize = 18;
@@ -274,47 +291,15 @@ export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810
       const h = Math.ceil(linesCount * fontSize * 1.45);
       checkY(h + 16);
 
-      currentElements.push({
-        id: newId(),
-        type: 'text',
-        name: 'Paragraph',
-        x: marginX,
-        y: currentY,
-        w: contentWidth,
-        h,
-        rotation: 0,
-        opacity: 1,
-        locked: false,
-        hidden: false,
-        fontFamily: "'Inter', sans-serif",
-        fontSize,
-        fontWeight: 400,
-        fontStyle: 'normal',
-        underline: false,
-        color: '#1E293B',
-        align: 'left',
-        lineHeight: 1.45,
-        letterSpacing: 0,
-        text,
-      });
-      currentY += h + 16;
-    } else if (tagName === 'ul' || tagName === 'ol') {
-      const lis = Array.from(el.querySelectorAll('li'));
-      for (const li of lis) {
-        const liText = `• ${li.textContent?.trim() || ''}`;
-        const fontSize = 18;
-        const charsPerLine = Math.max(35, Math.floor((contentWidth - 20) / (fontSize * 0.52)));
-        const linesCount = Math.max(1, Math.ceil(liText.length / charsPerLine));
-        const h = Math.ceil(linesCount * fontSize * 1.4);
-        checkY(h + 10);
-
-        currentElements.push({
+      const displayPageIndex = pageIndex + 1;
+      if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
+        elements.push({
           id: newId(),
           type: 'text',
-          name: 'List Item',
-          x: marginX + 20,
+          name: 'Paragraph',
+          x: marginX,
           y: currentY,
-          w: contentWidth - 20,
+          w: contentWidth,
           h,
           rotation: 0,
           opacity: 1,
@@ -327,30 +312,81 @@ export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810
           underline: false,
           color: '#1E293B',
           align: 'left',
-          lineHeight: 1.4,
+          lineHeight: 1.45,
           letterSpacing: 0,
-          text: liText,
+          text,
         });
+      }
+      currentY += h + 16;
+    } else if (tagName === 'ul' || tagName === 'ol') {
+      const lis = Array.from(el.querySelectorAll('li'));
+      for (const li of lis) {
+        const liText = `• ${li.textContent?.trim() || ''}`;
+        const fontSize = 18;
+        const charsPerLine = Math.max(35, Math.floor((contentWidth - 20) / (fontSize * 0.52)));
+        const linesCount = Math.max(1, Math.ceil(liText.length / charsPerLine));
+        const h = Math.ceil(linesCount * fontSize * 1.4);
+        checkY(h + 10);
+
+        const displayPageIndex = pageIndex + 1;
+        if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
+          elements.push({
+            id: newId(),
+            type: 'text',
+            name: 'List Item',
+            x: marginX + 20,
+            y: currentY,
+            w: contentWidth - 20,
+            h,
+            rotation: 0,
+            opacity: 1,
+            locked: false,
+            hidden: false,
+            fontFamily: "'Inter', sans-serif",
+            fontSize,
+            fontWeight: 400,
+            fontStyle: 'normal',
+            underline: false,
+            color: '#1E293B',
+            align: 'left',
+            lineHeight: 1.4,
+            letterSpacing: 0,
+            text: liText,
+          });
+        }
         currentY += h + 10;
       }
     }
   }
 
-  if (currentElements.length > 0 || pages.length === 0) {
-    pushPage();
-  }
+  const numDocPages = Math.max(1, pageIndex + 1);
+  const totalHeight = Math.max(singlePageHeight, numDocPages * singlePageHeight + (numDocPages - 1) * pageGap);
 
-  return pages;
+  return {
+    id: newId(),
+    name: 'Document Workspace',
+    background: '#FFFFFF',
+    width: pageWidth,
+    height: totalHeight,
+    elements,
+  };
+}
+
+export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810, pageHeight = 1080): Promise<Page[]> {
+  const docPage = await parseDocxToDocumentPage(arrayBuffer, pageWidth, pageHeight);
+  return [docPage];
 }
 
 /**
- * Renders PDF pages into Atelier pages (with optional startPage / endPage range).
+ * Renders PDF pages into a single continuous vertical document workspace page.
  */
-export async function parsePdfToPages(
+export async function parsePdfToDocumentPage(
   arrayBuffer: ArrayBuffer,
   startPage = 1,
   endPage = 50,
-): Promise<ImportedDocumentResult> {
+  singlePageHeight = 1080,
+  pageGap = 40,
+): Promise<Page> {
   const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
   const pdfDoc = await loadingTask.promise;
   const totalDocPages = pdfDoc.numPages;
@@ -358,10 +394,11 @@ export async function parsePdfToPages(
   const actualStart = Math.max(1, startPage);
   const actualEnd = Math.min(totalDocPages, endPage);
 
-  const pages: Page[] = [];
+  const elements: Element[] = [];
   let docWidth = 810;
-  let docHeight = 1080;
+  let docHeight = singlePageHeight;
 
+  let pageIdx = 0;
   for (let pageNum = actualStart; pageNum <= actualEnd; pageNum++) {
     const pdfPage = await pdfDoc.getPage(pageNum);
     const viewport = pdfPage.getViewport({ scale: 1.5 });
@@ -380,38 +417,53 @@ export async function parsePdfToPages(
       await pdfPage.render({ canvasContext: ctx, viewport, canvas }).promise;
       const dataUrl = canvas.toDataURL('image/png');
 
-      pages.push({
+      const topY = pageIdx * (docHeight + pageGap);
+      elements.push({
         id: newId(),
-        background: '#FFFFFF',
-        elements: [
-          {
-            id: newId(),
-            type: 'image',
-            name: `PDF Page ${pageNum}`,
-            x: 0,
-            y: 0,
-            w: docWidth,
-            h: docHeight,
-            rotation: 0,
-            opacity: 1,
-            locked: false,
-            hidden: false,
-            src: dataUrl,
-            flipX: false,
-            flipY: false,
-            cornerRadius: 0,
-            filters: { brightness: 0, contrast: 0, saturation: 0, blur: 0 },
-          },
-        ],
+        type: 'image',
+        name: `PDF Page ${pageNum}`,
+        x: 0,
+        y: topY,
+        w: docWidth,
+        h: docHeight,
+        rotation: 0,
+        opacity: 1,
+        locked: false,
+        hidden: false,
+        src: dataUrl,
+        flipX: false,
+        flipY: false,
+        cornerRadius: 0,
+        filters: { brightness: 0, contrast: 0, saturation: 0, blur: 0 },
       });
+      pageIdx++;
     }
   }
 
+  const numDocPages = Math.max(1, pageIdx);
+  const totalHeight = Math.max(docHeight, numDocPages * docHeight + (numDocPages - 1) * pageGap);
+
   return {
-    pages,
-    totalDocPages,
+    id: newId(),
+    name: 'Document Workspace',
+    background: '#FFFFFF',
     width: docWidth,
-    height: docHeight,
+    height: totalHeight,
+    elements,
+  };
+}
+
+export async function parsePdfToPages(
+  arrayBuffer: ArrayBuffer,
+  startPage = 1,
+  endPage = 50,
+): Promise<ImportedDocumentResult> {
+  const docPage = await parsePdfToDocumentPage(arrayBuffer, startPage, endPage);
+  return {
+    pages: [docPage],
+    totalDocPages: docPage.elements.length,
+    width: docPage.width,
+    height: docPage.height,
   };
 }
 

@@ -93,20 +93,25 @@ export class CanvasController {
     const pageW = page.width ?? doc.width;
     const pageH = page.height ?? doc.height;
 
+    const isDocWorkspace = pageH > 1150;
+
     if (pageW !== this.pageSize.w || pageH !== this.pageSize.h) {
       this.pageSize = { w: pageW, h: pageH };
-      this.canvas.clipPath = new Rect({
-        left: 0,
-        top: 0,
-        width: pageW,
-        height: pageH,
-        originX: 'left',
-        originY: 'top',
-      });
+      if (isDocWorkspace) {
+        this.canvas.clipPath = undefined;
+      } else {
+        this.canvas.clipPath = new Rect({
+          left: 0,
+          top: 0,
+          width: pageW,
+          height: pageH,
+          originX: 'left',
+          originY: 'top',
+        });
+      }
       if (this.autoFit) this.fit();
     }
 
-    const isDocWorkspace = pageH > 1150;
     const singlePageHeight = 1080;
     const pageGap = 40;
 
@@ -301,8 +306,16 @@ export class CanvasController {
     const { w: vw, h: vh } = this.viewSize;
     const { w: pw, h: ph } = this.pageSize;
     if (!vw || !vh || !pw || !ph) return;
-    const zoom = clamp(Math.min((vw - FIT_PADDING * 2) / pw, (vh - FIT_PADDING * 2) / ph), MIN_ZOOM, MAX_ZOOM);
-    this.canvas.setViewportTransform([zoom, 0, 0, zoom, (vw - pw * zoom) / 2, (vh - ph * zoom) / 2]);
+
+    const isDocWorkspace = ph > 1150;
+    const targetHeight = isDocWorkspace ? 1080 : ph;
+
+    const zoom = clamp(
+      Math.min((vw - FIT_PADDING * 2) / pw, (vh - FIT_PADDING * 2) / targetHeight),
+      MIN_ZOOM,
+      MAX_ZOOM,
+    );
+    this.canvas.setViewportTransform([zoom, 0, 0, zoom, (vw - pw * zoom) / 2, (vh - targetHeight * zoom) / 2]);
     this.autoFit = true;
     useEditor.getState().setZoom(zoom);
     this.canvas.requestRenderAll();
