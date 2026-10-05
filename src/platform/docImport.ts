@@ -43,30 +43,23 @@ function stripMarkdownSyntax(raw: string): { cleanText: string; isBold: boolean;
 }
 
 /**
- * Parses a Markdown or plain text document into structured Atelier canvas pages with native editable TextElements.
+ * Parses a Markdown or plain text document into a single continuous Atelier document workspace page.
  */
-export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeight = 1080): Page[] {
+export function parseMarkdownToDocumentPage(content: string, pageWidth = 810, pageHeight = 1080): Page {
   const tokens = lexer(content);
-  const pages: Page[] = [];
+  const elements: Element[] = [];
 
-  let currentElements: Element[] = [];
   let currentY = 80;
+  let pageIndex = 0;
   const contentWidth = pageWidth - 140;
   const marginX = 70;
-
-  function pushPage() {
-    pages.push({
-      id: newId(),
-      background: '#FFFFFF',
-      elements: currentElements,
-    });
-    currentElements = [];
-    currentY = 80;
-  }
+  const pageGap = 40;
 
   function checkY(neededHeight: number) {
-    if (currentY + neededHeight > pageHeight - 80) {
-      pushPage();
+    const pageBottom = (pageIndex + 1) * pageHeight - 80;
+    if (currentY + neededHeight > pageBottom) {
+      pageIndex++;
+      currentY = pageIndex * (pageHeight + pageGap) + 80;
     }
   }
 
@@ -75,14 +68,14 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
       const { cleanText } = stripMarkdownSyntax(token.text);
       if (!cleanText) continue;
 
-      const fontSize = token.depth === 1 ? 40 : token.depth === 2 ? 30 : 22;
+      const fontSize = token.depth === 1 ? 38 : token.depth === 2 ? 28 : 22;
       const charsPerLine = Math.max(30, Math.floor(contentWidth / (fontSize * 0.55)));
       const linesCount = Math.max(1, Math.ceil(cleanText.length / charsPerLine));
       const h = Math.ceil(linesCount * fontSize * 1.3);
 
       checkY(h + 24);
 
-      currentElements.push({
+      elements.push({
         id: newId(),
         type: 'text',
         name: `Heading ${token.depth}: ${cleanText.slice(0, 20)}`,
@@ -118,7 +111,7 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
 
       checkY(h + 18);
 
-      currentElements.push({
+      elements.push({
         id: newId(),
         type: 'text',
         name: `Paragraph: ${cleanText.slice(0, 20)}`,
@@ -156,7 +149,7 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
 
         checkY(h + 12);
 
-        currentElements.push({
+        elements.push({
           id: newId(),
           type: 'text',
           name: `List Item: ${cleanText.slice(0, 20)}`,
@@ -185,42 +178,47 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
     }
   }
 
-  if (currentElements.length > 0 || pages.length === 0) {
-    pushPage();
-  }
+  const totalHeight = Math.max(pageHeight, Math.ceil((pageIndex + 1) * (pageHeight + pageGap)));
 
-  return pages;
+  return {
+    id: newId(),
+    name: 'Document Workspace',
+    background: '#FFFFFF',
+    width: pageWidth,
+    height: totalHeight,
+    elements,
+  };
 }
 
 /**
- * Parses a Word .docx document into structured Atelier canvas pages.
+ * Parses a Markdown or plain text document into structured Atelier canvas pages with native editable TextElements.
  */
-export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810, pageHeight = 1080): Promise<Page[]> {
+export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeight = 1080): Page[] {
+  return [parseMarkdownToDocumentPage(content, pageWidth, pageHeight)];
+}
+
+/**
+ * Parses a Word .docx document into a single continuous Atelier document workspace page.
+ */
+export async function parseDocxToDocumentPage(arrayBuffer: ArrayBuffer, pageWidth = 810, pageHeight = 1080): Promise<Page> {
   const result = await mammoth.convertToHtml({ arrayBuffer });
   const html = result.value;
 
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
-  const pages: Page[] = [];
+  const elements: Element[] = [];
 
-  let currentElements: Element[] = [];
   let currentY = 80;
+  let pageIndex = 0;
   const contentWidth = pageWidth - 140;
   const marginX = 70;
-
-  function pushPage() {
-    pages.push({
-      id: newId(),
-      background: '#FFFFFF',
-      elements: currentElements,
-    });
-    currentElements = [];
-    currentY = 80;
-  }
+  const pageGap = 40;
 
   function checkY(neededHeight: number) {
-    if (currentY + neededHeight > pageHeight - 80) {
-      pushPage();
+    const pageBottom = (pageIndex + 1) * pageHeight - 80;
+    if (currentY + neededHeight > pageBottom) {
+      pageIndex++;
+      currentY = pageIndex * (pageHeight + pageGap) + 80;
     }
   }
 
@@ -239,7 +237,7 @@ export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810
       const h = Math.ceil(linesCount * fontSize * 1.3);
       checkY(h + 20);
 
-      currentElements.push({
+      elements.push({
         id: newId(),
         type: 'text',
         name: `Heading ${tagName.toUpperCase()}`,
@@ -270,7 +268,7 @@ export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810
       const h = Math.ceil(linesCount * fontSize * 1.45);
       checkY(h + 16);
 
-      currentElements.push({
+      elements.push({
         id: newId(),
         type: 'text',
         name: 'Paragraph',
@@ -304,7 +302,7 @@ export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810
         const h = Math.ceil(linesCount * fontSize * 1.4);
         checkY(h + 10);
 
-        currentElements.push({
+        elements.push({
           id: newId(),
           type: 'text',
           name: 'List Item',
@@ -332,11 +330,24 @@ export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810
     }
   }
 
-  if (currentElements.length > 0 || pages.length === 0) {
-    pushPage();
-  }
+  const totalHeight = Math.max(pageHeight, Math.ceil((pageIndex + 1) * (pageHeight + pageGap)));
 
-  return pages;
+  return {
+    id: newId(),
+    name: 'Document Workspace',
+    background: '#FFFFFF',
+    width: pageWidth,
+    height: totalHeight,
+    elements,
+  };
+}
+
+/**
+ * Parses a Word .docx document into structured Atelier canvas pages.
+ */
+export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810, pageHeight = 1080): Promise<Page[]> {
+  const docPage = await parseDocxToDocumentPage(arrayBuffer, pageWidth, pageHeight);
+  return [docPage];
 }
 
 /**
