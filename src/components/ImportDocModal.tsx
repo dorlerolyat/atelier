@@ -17,9 +17,9 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
   const addElements = useEditor((s) => s.addElements);
   const commit = useEditor((s) => s.commit);
 
-  const [mode, setMode] = useState<'container' | 'pages'>('container');
+  const [mode, setMode] = useState<'container' | 'pages'>('pages');
   const [startPage, setStartPage] = useState<number>(1);
-  const [endPage, setEndPage] = useState<number>(10);
+  const [endPage, setEndPage] = useState<number>(50);
   const [importing, setImporting] = useState<boolean>(false);
 
   if (!file || !doc) return null;
@@ -31,28 +31,31 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
     setImporting(true);
     try {
       if (mode === 'container') {
-        // Embed document as single multi-page DocumentElement container on current page
+        // Embed document preview as container
         const docEl = await parseDocumentToContainer(file, doc.width, doc.height);
         addElements([docEl]);
       } else {
-        // Extract document pages as individual project pages
+        // Extract document as native editable Atelier pages
+        let generatedPages = [];
         if (isPdf) {
           const buffer = await file.arrayBuffer();
           const res = await parsePdfToPages(buffer, startPage, endPage);
-          commit((d) => {
-            d.pages.push(...res.pages);
-          });
+          generatedPages = res.pages;
         } else if (fileName.toLowerCase().endsWith('.docx')) {
           const buffer = await file.arrayBuffer();
-          const pages = await parseDocxToPages(buffer, doc.width, doc.height);
-          commit((d) => {
-            d.pages.push(...pages);
-          });
+          generatedPages = await parseDocxToPages(buffer, doc.width, doc.height);
         } else {
           const text = await file.text();
-          const pages = parseMarkdownToPages(text, doc.width, doc.height);
+          generatedPages = parseMarkdownToPages(text, doc.width, doc.height);
+        }
+
+        if (generatedPages.length > 0) {
           commit((d) => {
-            d.pages.push(...pages);
+            if (d.pages.length === 1 && d.pages[0]?.elements.length === 0) {
+              d.pages = generatedPages;
+            } else {
+              d.pages.push(...generatedPages);
+            }
           });
         }
       }
@@ -84,6 +87,25 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
             How would you like to import this document?
           </label>
 
+          {/* Extract Pages Option (Recommended for Markdown & Text) */}
+          <div
+            onClick={() => setMode('pages')}
+            className={`flex items-start gap-3 rounded-xl border p-3.5 transition cursor-pointer ${
+              mode === 'pages'
+                ? 'border-brand-500 bg-brand-600/15 text-white'
+                : 'border-ink-800 bg-ink-950 text-ink-400 hover:border-ink-700 hover:text-ink-200'
+            }`}
+          >
+            <span className="text-2xl mt-0.5">📝</span>
+            <div>
+              <div className="text-xs font-bold text-white">Extract as Editable Text Pages (Recommended)</div>
+              <p className="text-[11px] text-ink-400 mt-0.5 leading-relaxed">
+                Parses all chapters, headings, and paragraphs into real, editable text elements across canvas pages.
+                Every line is 100% editable!
+              </p>
+            </div>
+          </div>
+
           {/* Container Option */}
           <div
             onClick={() => setMode('container')}
@@ -95,28 +117,9 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
           >
             <span className="text-2xl mt-0.5">📦</span>
             <div>
-              <div className="text-xs font-bold text-white">Embed as Document Container (Recommended)</div>
+              <div className="text-xs font-bold text-white">Embed as Single Container Element</div>
               <p className="text-[11px] text-ink-400 mt-0.5 leading-relaxed">
-                Keeps your project pages clean! Embeds the document as an interactive multi-page element on your current
-                page with page-flipping controls.
-              </p>
-            </div>
-          </div>
-
-          {/* Extract Pages Option */}
-          <div
-            onClick={() => setMode('pages')}
-            className={`flex items-start gap-3 rounded-xl border p-3.5 transition cursor-pointer ${
-              mode === 'pages'
-                ? 'border-brand-500 bg-brand-600/15 text-white'
-                : 'border-ink-800 bg-ink-950 text-ink-400 hover:border-ink-700 hover:text-ink-200'
-            }`}
-          >
-            <span className="text-2xl mt-0.5">📑</span>
-            <div>
-              <div className="text-xs font-bold text-white">Extract as Individual Project Pages</div>
-              <p className="text-[11px] text-ink-400 mt-0.5 leading-relaxed">
-                Appends document pages as separate canvas pages in your project.
+                Embeds document preview as a single element box on your current canvas page.
               </p>
             </div>
           </div>
@@ -125,7 +128,7 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
         {/* Page Range Filter for PDF Extracting */}
         {mode === 'pages' && isPdf && (
           <div className="rounded-xl border border-ink-800 bg-ink-950 p-3 space-y-2">
-            <label className="text-[11px] font-semibold text-ink-400 block">Extract Page Range</label>
+            <label className="text-[11px] font-semibold text-ink-400 block">Extract PDF Page Range</label>
             <div className="flex items-center gap-3 text-xs">
               <div className="flex items-center gap-1.5">
                 <span className="text-ink-400">From</span>
@@ -143,7 +146,7 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
                   type="number"
                   min={startPage}
                   value={endPage}
-                  onChange={(e) => setEndPage(parseInt(e.target.value) || 10)}
+                  onChange={(e) => setEndPage(parseInt(e.target.value) || 50)}
                   className="w-16 rounded border border-ink-800 bg-ink-900 px-2 py-1 text-center text-white"
                 />
               </div>

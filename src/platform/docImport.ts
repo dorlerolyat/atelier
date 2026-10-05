@@ -15,15 +15,44 @@ export interface ImportedDocumentResult {
 }
 
 /**
- * Parses a Markdown or plain text document into structured Atelier canvas pages.
+ * Strips raw inline Markdown syntax formatting (*, **, _, __, [], `) for clean text rendering.
+ */
+function stripMarkdownSyntax(raw: string): { cleanText: string; isBold: boolean; isItalic: boolean } {
+  let text = raw.trim();
+  let isBold = false;
+  let isItalic = false;
+
+  if ((text.startsWith('**') && text.endsWith('**')) || (text.startsWith('__') && text.endsWith('__'))) {
+    isBold = true;
+    text = text.slice(2, -2).trim();
+  }
+  if ((text.startsWith('*') && text.endsWith('*')) || (text.startsWith('_') && text.endsWith('_'))) {
+    isItalic = true;
+    text = text.slice(1, -1).trim();
+  }
+
+  text = text
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/\*(.*?)\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .replace(/_(.*?)_/g, '$1')
+    .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+    .replace(/`(.*?)`/g, '$1');
+
+  return { cleanText: text, isBold, isItalic };
+}
+
+/**
+ * Parses a Markdown or plain text document into structured Atelier canvas pages with native editable TextElements.
  */
 export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeight = 1080): Page[] {
   const tokens = lexer(content);
   const pages: Page[] = [];
 
   let currentElements: Element[] = [];
-  let currentY = 100;
-  const contentWidth = pageWidth - 160;
+  let currentY = 80;
+  const contentWidth = pageWidth - 140;
+  const marginX = 70;
 
   function pushPage() {
     pages.push({
@@ -32,26 +61,32 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
       elements: currentElements,
     });
     currentElements = [];
-    currentY = 100;
+    currentY = 80;
   }
 
   function checkY(neededHeight: number) {
-    if (currentY + neededHeight > pageHeight - 100) {
+    if (currentY + neededHeight > pageHeight - 80) {
       pushPage();
     }
   }
 
   for (const token of tokens) {
     if (token.type === 'heading') {
-      const fontSize = token.depth === 1 ? 42 : token.depth === 2 ? 32 : 24;
-      const h = Math.ceil(fontSize * 1.3);
-      checkY(h + 20);
+      const { cleanText } = stripMarkdownSyntax(token.text);
+      if (!cleanText) continue;
+
+      const fontSize = token.depth === 1 ? 40 : token.depth === 2 ? 30 : 22;
+      const charsPerLine = Math.max(30, Math.floor(contentWidth / (fontSize * 0.55)));
+      const linesCount = Math.max(1, Math.ceil(cleanText.length / charsPerLine));
+      const h = Math.ceil(linesCount * fontSize * 1.3);
+
+      checkY(h + 24);
 
       currentElements.push({
         id: newId(),
         type: 'text',
-        name: `Heading ${token.depth}`,
-        x: 80,
+        name: `Heading ${token.depth}: ${cleanText.slice(0, 20)}`,
+        x: marginX,
         y: currentY,
         w: contentWidth,
         h,
@@ -68,21 +103,26 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
         align: 'left',
         lineHeight: 1.2,
         letterSpacing: 0,
-        text: token.text,
+        text: cleanText,
       });
 
-      currentY += h + 20;
+      currentY += h + 24;
     } else if (token.type === 'paragraph') {
+      const { cleanText, isBold, isItalic } = stripMarkdownSyntax(token.text);
+      if (!cleanText) continue;
+
       const fontSize = 18;
-      const approxLines = Math.max(1, Math.ceil(token.text.length / 55));
-      const h = approxLines * 28;
-      checkY(h + 16);
+      const charsPerLine = Math.max(35, Math.floor(contentWidth / (fontSize * 0.52)));
+      const linesCount = Math.max(1, Math.ceil(cleanText.length / charsPerLine));
+      const h = Math.ceil(linesCount * fontSize * 1.45);
+
+      checkY(h + 18);
 
       currentElements.push({
         id: newId(),
         type: 'text',
-        name: 'Paragraph',
-        x: 80,
+        name: `Paragraph: ${cleanText.slice(0, 20)}`,
+        x: marginX,
         y: currentY,
         w: contentWidth,
         h,
@@ -92,30 +132,35 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
         hidden: false,
         fontFamily: "'Inter', sans-serif",
         fontSize,
-        fontWeight: 400,
-        fontStyle: 'normal',
+        fontWeight: isBold ? 700 : 400,
+        fontStyle: isItalic ? 'italic' : 'normal',
         underline: false,
-        color: '#334155',
+        color: '#1E293B',
         align: 'left',
-        lineHeight: 1.5,
+        lineHeight: 1.45,
         letterSpacing: 0,
-        text: token.text,
+        text: cleanText,
       });
 
-      currentY += h + 16;
+      currentY += h + 18;
     } else if (token.type === 'list') {
       for (const item of token.items) {
+        const { cleanText } = stripMarkdownSyntax(item.text);
+        if (!cleanText) continue;
+
         const fontSize = 18;
-        const text = `• ${item.text}`;
-        const approxLines = Math.max(1, Math.ceil(text.length / 50));
-        const h = approxLines * 26;
-        checkY(h + 10);
+        const fullText = `• ${cleanText}`;
+        const charsPerLine = Math.max(35, Math.floor((contentWidth - 20) / (fontSize * 0.52)));
+        const linesCount = Math.max(1, Math.ceil(fullText.length / charsPerLine));
+        const h = Math.ceil(linesCount * fontSize * 1.4);
+
+        checkY(h + 12);
 
         currentElements.push({
           id: newId(),
           type: 'text',
-          name: 'List Item',
-          x: 100,
+          name: `List Item: ${cleanText.slice(0, 20)}`,
+          x: marginX + 20,
           y: currentY,
           w: contentWidth - 20,
           h,
@@ -132,10 +177,10 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
           align: 'left',
           lineHeight: 1.4,
           letterSpacing: 0,
-          text,
+          text: fullText,
         });
 
-        currentY += h + 10;
+        currentY += h + 12;
       }
     }
   }
@@ -159,8 +204,9 @@ export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810
   const pages: Page[] = [];
 
   let currentElements: Element[] = [];
-  let currentY = 100;
-  const contentWidth = pageWidth - 160;
+  let currentY = 80;
+  const contentWidth = pageWidth - 140;
+  const marginX = 70;
 
   function pushPage() {
     pages.push({
@@ -169,11 +215,11 @@ export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810
       elements: currentElements,
     });
     currentElements = [];
-    currentY = 100;
+    currentY = 80;
   }
 
   function checkY(neededHeight: number) {
-    if (currentY + neededHeight > pageHeight - 100) {
+    if (currentY + neededHeight > pageHeight - 80) {
       pushPage();
     }
   }
@@ -188,14 +234,16 @@ export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810
 
     if (tagName === 'h1' || tagName === 'h2' || tagName === 'h3') {
       const fontSize = tagName === 'h1' ? 38 : tagName === 'h2' ? 28 : 22;
-      const h = Math.ceil(fontSize * 1.3);
+      const charsPerLine = Math.max(30, Math.floor(contentWidth / (fontSize * 0.55)));
+      const linesCount = Math.max(1, Math.ceil(text.length / charsPerLine));
+      const h = Math.ceil(linesCount * fontSize * 1.3);
       checkY(h + 20);
 
       currentElements.push({
         id: newId(),
         type: 'text',
         name: `Heading ${tagName.toUpperCase()}`,
-        x: 80,
+        x: marginX,
         y: currentY,
         w: contentWidth,
         h,
@@ -217,15 +265,16 @@ export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810
       currentY += h + 20;
     } else if (tagName === 'p') {
       const fontSize = 18;
-      const approxLines = Math.max(1, Math.ceil(text.length / 55));
-      const h = approxLines * 28;
+      const charsPerLine = Math.max(35, Math.floor(contentWidth / (fontSize * 0.52)));
+      const linesCount = Math.max(1, Math.ceil(text.length / charsPerLine));
+      const h = Math.ceil(linesCount * fontSize * 1.45);
       checkY(h + 16);
 
       currentElements.push({
         id: newId(),
         type: 'text',
         name: 'Paragraph',
-        x: 80,
+        x: marginX,
         y: currentY,
         w: contentWidth,
         h,
@@ -238,9 +287,9 @@ export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810
         fontWeight: 400,
         fontStyle: 'normal',
         underline: false,
-        color: '#334155',
+        color: '#1E293B',
         align: 'left',
-        lineHeight: 1.5,
+        lineHeight: 1.45,
         letterSpacing: 0,
         text,
       });
@@ -250,15 +299,16 @@ export async function parseDocxToPages(arrayBuffer: ArrayBuffer, pageWidth = 810
       for (const li of lis) {
         const liText = `• ${li.textContent?.trim() || ''}`;
         const fontSize = 18;
-        const approxLines = Math.max(1, Math.ceil(liText.length / 50));
-        const h = approxLines * 26;
+        const charsPerLine = Math.max(35, Math.floor((contentWidth - 20) / (fontSize * 0.52)));
+        const linesCount = Math.max(1, Math.ceil(liText.length / charsPerLine));
+        const h = Math.ceil(linesCount * fontSize * 1.4);
         checkY(h + 10);
 
         currentElements.push({
           id: newId(),
           type: 'text',
           name: 'List Item',
-          x: 100,
+          x: marginX + 20,
           y: currentY,
           w: contentWidth - 20,
           h,
@@ -452,8 +502,13 @@ function renderPageToDataUrl(page: Page, width = 810, height = 1080): string {
     for (const el of page.elements) {
       if (el.type === 'text') {
         ctx.fillStyle = el.color || '#000000';
-        ctx.font = `${el.fontWeight} ${el.fontSize}px ${el.fontFamily}`;
-        ctx.fillText(el.text, el.x, el.y + el.fontSize);
+        ctx.font = `${el.fontWeight || 400} ${el.fontSize || 18}px ${el.fontFamily || "'Inter', sans-serif"}`;
+        const lines = el.text.split('\n');
+        let lineY = el.y + el.fontSize;
+        for (const line of lines) {
+          ctx.fillText(line, el.x, lineY);
+          lineY += el.fontSize * (el.lineHeight || 1.3);
+        }
       }
     }
   }
