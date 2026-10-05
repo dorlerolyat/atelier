@@ -43,8 +43,8 @@ function stripMarkdownSyntax(raw: string): { cleanText: string; isBold: boolean;
 }
 
 /**
- * Parses a Markdown or plain text document into a single continuous vertical document workspace page
- * with native editable TextElements separated vertically across standard paper page breaks (40px gap).
+ * Parses a Markdown or plain text document into a single continuous vertical document workspace page,
+ * grouping paragraphs per page into cohesive page body text blocks.
  */
 export function parseMarkdownToDocumentPage(
   content: string,
@@ -62,11 +62,66 @@ export function parseMarkdownToDocumentPage(
   const contentWidth = pageWidth - 140;
   const marginX = 70;
 
+  let currentBodyY = 80;
+  let currentBodyParts: string[] = [];
+
+  function flushBody() {
+    if (currentBodyParts.length === 0) return;
+    const fullText = currentBodyParts.join('\n\n');
+    currentBodyParts = [];
+
+    const displayPageIndex = pageIndex + 1;
+    if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
+      const lines = fullText.split('\n');
+      const fontSize = 18;
+      let totalLines = 0;
+      for (const line of lines) {
+        if (!line.trim()) {
+          totalLines += 0.5;
+          continue;
+        }
+        const charsPerLine = Math.max(35, Math.floor(contentWidth / (fontSize * 0.52)));
+        totalLines += Math.max(1, Math.ceil(line.length / charsPerLine));
+      }
+      const h = Math.ceil(totalLines * fontSize * 1.45);
+
+      elements.push({
+        id: newId(),
+        type: 'text',
+        name: `Page ${displayPageIndex} Body`,
+        x: marginX,
+        y: currentBodyY,
+        w: contentWidth,
+        h,
+        rotation: 0,
+        opacity: 1,
+        locked: false,
+        hidden: false,
+        fontFamily: "'Inter', sans-serif",
+        fontSize,
+        fontWeight: 400,
+        fontStyle: 'normal',
+        underline: false,
+        color: '#1E293B',
+        align: 'left',
+        lineHeight: 1.45,
+        letterSpacing: 0,
+        text: fullText,
+      });
+    }
+  }
+
+  function advancePage() {
+    flushBody();
+    pageIndex++;
+    currentY = pageIndex * (singlePageHeight + pageGap) + 80;
+    currentBodyY = currentY;
+  }
+
   function checkY(neededHeight: number) {
     const pageBottom = pageIndex * (singlePageHeight + pageGap) + singlePageHeight - 80;
     if (currentY + neededHeight > pageBottom) {
-      pageIndex++;
-      currentY = pageIndex * (singlePageHeight + pageGap) + 80;
+      advancePage();
     }
   }
 
@@ -81,6 +136,7 @@ export function parseMarkdownToDocumentPage(
       const h = Math.ceil(linesCount * fontSize * 1.3);
 
       checkY(h + 24);
+      flushBody();
 
       const displayPageIndex = pageIndex + 1;
       if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
@@ -110,8 +166,9 @@ export function parseMarkdownToDocumentPage(
       }
 
       currentY += h + 24;
+      currentBodyY = currentY;
     } else if (token.type === 'paragraph') {
-      const { cleanText, isBold, isItalic } = stripMarkdownSyntax(token.text);
+      const { cleanText } = stripMarkdownSyntax(token.text);
       if (!cleanText) continue;
 
       const fontSize = 18;
@@ -121,33 +178,10 @@ export function parseMarkdownToDocumentPage(
 
       checkY(h + 18);
 
-      const displayPageIndex = pageIndex + 1;
-      if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
-        elements.push({
-          id: newId(),
-          type: 'text',
-          name: `Paragraph: ${cleanText.slice(0, 20)}`,
-          x: marginX,
-          y: currentY,
-          w: contentWidth,
-          h,
-          rotation: 0,
-          opacity: 1,
-          locked: false,
-          hidden: false,
-          fontFamily: "'Inter', sans-serif",
-          fontSize,
-          fontWeight: isBold ? 700 : 400,
-          fontStyle: isItalic ? 'italic' : 'normal',
-          underline: false,
-          color: '#1E293B',
-          align: 'left',
-          lineHeight: 1.45,
-          letterSpacing: 0,
-          text: cleanText,
-        });
+      if (currentBodyParts.length === 0) {
+        currentBodyY = currentY;
       }
-
+      currentBodyParts.push(cleanText);
       currentY += h + 18;
     } else if (token.type === 'list') {
       for (const item of token.items) {
@@ -162,37 +196,16 @@ export function parseMarkdownToDocumentPage(
 
         checkY(h + 12);
 
-        const displayPageIndex = pageIndex + 1;
-        if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
-          elements.push({
-            id: newId(),
-            type: 'text',
-            name: `List Item: ${cleanText.slice(0, 20)}`,
-            x: marginX + 20,
-            y: currentY,
-            w: contentWidth - 20,
-            h,
-            rotation: 0,
-            opacity: 1,
-            locked: false,
-            hidden: false,
-            fontFamily: "'Inter', sans-serif",
-            fontSize,
-            fontWeight: 400,
-            fontStyle: 'normal',
-            underline: false,
-            color: '#1E293B',
-            align: 'left',
-            lineHeight: 1.4,
-            letterSpacing: 0,
-            text: fullText,
-          });
+        if (currentBodyParts.length === 0) {
+          currentBodyY = currentY;
         }
-
+        currentBodyParts.push(fullText);
         currentY += h + 12;
       }
     }
   }
+
+  flushBody();
 
   const numDocPages = Math.max(1, pageIndex + 1);
   const totalHeight = Math.max(singlePageHeight, numDocPages * singlePageHeight + (numDocPages - 1) * pageGap);
@@ -212,7 +225,8 @@ export function parseMarkdownToPages(content: string, pageWidth = 810, pageHeigh
 }
 
 /**
- * Parses a Word .docx document into a single continuous vertical document workspace page.
+ * Parses a Word .docx document into a single continuous vertical document workspace page,
+ * grouping paragraphs per page into cohesive page body text blocks.
  */
 export async function parseDocxToDocumentPage(
   arrayBuffer: ArrayBuffer,
@@ -234,11 +248,66 @@ export async function parseDocxToDocumentPage(
   const contentWidth = pageWidth - 140;
   const marginX = 70;
 
+  let currentBodyY = 80;
+  let currentBodyParts: string[] = [];
+
+  function flushBody() {
+    if (currentBodyParts.length === 0) return;
+    const fullText = currentBodyParts.join('\n\n');
+    currentBodyParts = [];
+
+    const displayPageIndex = pageIndex + 1;
+    if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
+      const lines = fullText.split('\n');
+      const fontSize = 18;
+      let totalLines = 0;
+      for (const line of lines) {
+        if (!line.trim()) {
+          totalLines += 0.5;
+          continue;
+        }
+        const charsPerLine = Math.max(35, Math.floor(contentWidth / (fontSize * 0.52)));
+        totalLines += Math.max(1, Math.ceil(line.length / charsPerLine));
+      }
+      const h = Math.ceil(totalLines * fontSize * 1.45);
+
+      elements.push({
+        id: newId(),
+        type: 'text',
+        name: `Page ${displayPageIndex} Body`,
+        x: marginX,
+        y: currentBodyY,
+        w: contentWidth,
+        h,
+        rotation: 0,
+        opacity: 1,
+        locked: false,
+        hidden: false,
+        fontFamily: "'Inter', sans-serif",
+        fontSize,
+        fontWeight: 400,
+        fontStyle: 'normal',
+        underline: false,
+        color: '#1E293B',
+        align: 'left',
+        lineHeight: 1.45,
+        letterSpacing: 0,
+        text: fullText,
+      });
+    }
+  }
+
+  function advancePage() {
+    flushBody();
+    pageIndex++;
+    currentY = pageIndex * (singlePageHeight + pageGap) + 80;
+    currentBodyY = currentY;
+  }
+
   function checkY(neededHeight: number) {
     const pageBottom = pageIndex * (singlePageHeight + pageGap) + singlePageHeight - 80;
     if (currentY + neededHeight > pageBottom) {
-      pageIndex++;
-      currentY = pageIndex * (singlePageHeight + pageGap) + 80;
+      advancePage();
     }
   }
 
@@ -256,6 +325,7 @@ export async function parseDocxToDocumentPage(
       const linesCount = Math.max(1, Math.ceil(text.length / charsPerLine));
       const h = Math.ceil(linesCount * fontSize * 1.3);
       checkY(h + 20);
+      flushBody();
 
       const displayPageIndex = pageIndex + 1;
       if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
@@ -284,6 +354,7 @@ export async function parseDocxToDocumentPage(
         });
       }
       currentY += h + 20;
+      currentBodyY = currentY;
     } else if (tagName === 'p') {
       const fontSize = 18;
       const charsPerLine = Math.max(35, Math.floor(contentWidth / (fontSize * 0.52)));
@@ -291,32 +362,10 @@ export async function parseDocxToDocumentPage(
       const h = Math.ceil(linesCount * fontSize * 1.45);
       checkY(h + 16);
 
-      const displayPageIndex = pageIndex + 1;
-      if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
-        elements.push({
-          id: newId(),
-          type: 'text',
-          name: 'Paragraph',
-          x: marginX,
-          y: currentY,
-          w: contentWidth,
-          h,
-          rotation: 0,
-          opacity: 1,
-          locked: false,
-          hidden: false,
-          fontFamily: "'Inter', sans-serif",
-          fontSize,
-          fontWeight: 400,
-          fontStyle: 'normal',
-          underline: false,
-          color: '#1E293B',
-          align: 'left',
-          lineHeight: 1.45,
-          letterSpacing: 0,
-          text,
-        });
+      if (currentBodyParts.length === 0) {
+        currentBodyY = currentY;
       }
+      currentBodyParts.push(text);
       currentY += h + 16;
     } else if (tagName === 'ul' || tagName === 'ol') {
       const lis = Array.from(el.querySelectorAll('li'));
@@ -328,36 +377,16 @@ export async function parseDocxToDocumentPage(
         const h = Math.ceil(linesCount * fontSize * 1.4);
         checkY(h + 10);
 
-        const displayPageIndex = pageIndex + 1;
-        if (displayPageIndex >= startPage && displayPageIndex <= endPage) {
-          elements.push({
-            id: newId(),
-            type: 'text',
-            name: 'List Item',
-            x: marginX + 20,
-            y: currentY,
-            w: contentWidth - 20,
-            h,
-            rotation: 0,
-            opacity: 1,
-            locked: false,
-            hidden: false,
-            fontFamily: "'Inter', sans-serif",
-            fontSize,
-            fontWeight: 400,
-            fontStyle: 'normal',
-            underline: false,
-            color: '#1E293B',
-            align: 'left',
-            lineHeight: 1.4,
-            letterSpacing: 0,
-            text: liText,
-          });
+        if (currentBodyParts.length === 0) {
+          currentBodyY = currentY;
         }
+        currentBodyParts.push(liText);
         currentY += h + 10;
       }
     }
   }
+
+  flushBody();
 
   const numDocPages = Math.max(1, pageIndex + 1);
   const totalHeight = Math.max(singlePageHeight, numDocPages * singlePageHeight + (numDocPages - 1) * pageGap);
