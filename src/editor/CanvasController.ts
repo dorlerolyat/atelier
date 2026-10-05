@@ -158,9 +158,10 @@ export class CanvasController {
         this.pageCardObjects.push(card, label);
         this.canvas.add(card);
         this.canvas.add(label);
-        this.canvas.sendObjectToBack(card);
-        this.canvas.sendObjectToBack(label);
       }
+      this.pageCardObjects.forEach((bgObj, idx) => {
+        this.canvas.moveObjectTo(bgObj, idx);
+      });
     } else {
       this.canvas.backgroundColor = page.background;
     }
@@ -220,9 +221,11 @@ export class CanvasController {
       this.applied.delete(id);
     }
 
+    const bgOffset = this.pageCardObjects.length;
     page.elements.forEach((el, i) => {
       const obj = this.objects.get(el.id)!;
-      if (this.canvas.item(i) !== obj) this.canvas.moveObjectTo(obj, i);
+      const targetIndex = bgOffset + i;
+      if (this.canvas.item(targetIndex) !== obj) this.canvas.moveObjectTo(obj, targetIndex);
     });
 
     this.syncSelectionToCanvas(true);
