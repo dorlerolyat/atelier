@@ -1,15 +1,27 @@
-import { useState } from 'react';
 import { Badge } from '@/components/Badge';
 import { PresetCard } from '@/components/PresetCard';
-import { SIZE_PRESETS, formatSize, type SizePreset } from '@/model/presets';
+import { useEditor } from '@/editor/store';
+import { createDoc } from '@/model/factory';
+import { SIZE_PRESETS, type SizePreset } from '@/model/presets';
 import { useOnline, useServiceWorker, useStorageStatus } from '@/platform/hooks';
 import { formatBytes } from '@/platform/storage';
+import { Editor } from './Editor';
 
 export function App() {
   const online = useOnline();
   const sw = useServiceWorker();
   const { persist, usage } = useStorageStatus();
-  const [pending, setPending] = useState<SizePreset | null>(null);
+  const doc = useEditor((s) => s.doc);
+  const openDoc = useEditor((s) => s.openDoc);
+
+  const handleSelectPreset = (preset: SizePreset) => {
+    const newDocument = createDoc(preset);
+    openDoc(newDocument);
+  };
+
+  if (doc) {
+    return <Editor />;
+  }
 
   return (
     <div className="flex min-h-full flex-col">
@@ -60,14 +72,9 @@ export function App() {
           <h2 className="mb-4 text-sm font-semibold tracking-wide text-ink-500 uppercase">Create a design</h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
             {SIZE_PRESETS.map((p) => (
-              <PresetCard key={p.id} preset={p} onSelect={setPending} />
+              <PresetCard key={p.id} preset={p} onSelect={handleSelectPreset} />
             ))}
           </div>
-          {pending && (
-            <p className="mt-4 text-sm text-brand-400" role="status">
-              {pending.name} ({formatSize(pending)}): the editor arrives in milestone M1.
-            </p>
-          )}
         </section>
 
         <section className="mt-12">

@@ -1,0 +1,91 @@
+import { DOC_VERSION, toPx, type Doc, type Element, type ShapeElement, type ShapeKind, type TextElement } from './doc';
+import type { SizePreset } from './presets';
+
+/** Random id. Uses crypto.randomUUID when available (secure contexts), else a fallback. */
+export function newId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+  return Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+export function createDoc(preset: Pick<SizePreset, 'name' | 'width' | 'height' | 'unit'>): Doc {
+  const now = Date.now();
+  return {
+    id: newId(),
+    version: DOC_VERSION,
+    title: `Untitled ${preset.name}`,
+    width: Math.round(toPx(preset.width, preset.unit)),
+    height: Math.round(toPx(preset.height, preset.unit)),
+    unit: preset.unit,
+    createdAt: now,
+    updatedAt: now,
+    pages: [{ id: newId(), background: '#ffffff', elements: [] }],
+  };
+}
+
+const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rectangle', ellipse: 'Ellipse', triangle: 'Triangle' };
+
+/** New shape centered on the page, sized relative to the page. */
+export function createShape(doc: Doc, shape: ShapeKind, fill = '#8b5cf6'): ShapeElement {
+  const size = Math.round(Math.min(doc.width, doc.height) * 0.3);
+  return {
+    id: newId(),
+    type: 'shape',
+    name: SHAPE_NAMES[shape],
+    shape,
+    x: Math.round((doc.width - size) / 2),
+    y: Math.round((doc.height - size) / 2),
+    w: size,
+    h: size,
+    rotation: 0,
+    opacity: 1,
+    locked: false,
+    hidden: false,
+    fill,
+    stroke: null,
+    strokeWidth: 0,
+    cornerRadius: 0,
+  };
+}
+
+export type TextPreset = 'heading' | 'subheading' | 'body';
+
+const TEXT_PRESETS: Record<TextPreset, { text: string; scale: number; weight: number }> = {
+  heading: { text: 'Add a heading', scale: 0.075, weight: 700 },
+  subheading: { text: 'Add a subheading', scale: 0.045, weight: 600 },
+  body: { text: 'Add a little bit of body text', scale: 0.028, weight: 400 },
+};
+
+export function createText(doc: Doc, preset: TextPreset): TextElement {
+  const p = TEXT_PRESETS[preset];
+  const fontSize = Math.max(12, Math.round(Math.min(doc.width, doc.height) * p.scale));
+  const w = Math.round(doc.width * 0.7);
+  const h = Math.round(fontSize * 1.2);
+  return {
+    id: newId(),
+    type: 'text',
+    name: p.text,
+    text: p.text,
+    x: Math.round((doc.width - w) / 2),
+    y: Math.round((doc.height - h) / 2),
+    w,
+    h,
+    rotation: 0,
+    opacity: 1,
+    locked: false,
+    hidden: false,
+    fontFamily: 'system-ui, sans-serif',
+    fontSize,
+    fontWeight: p.weight,
+    fontStyle: 'normal',
+    underline: false,
+    color: '#111111',
+    align: 'center',
+    lineHeight: 1.2,
+    letterSpacing: 0,
+  };
+}
+
+/** Deep copy with a fresh id, offset so the copy is visible. */
+export function cloneElement(el: Element, offset = 20): Element {
+  return { ...structuredClone(el), id: newId(), x: el.x + offset, y: el.y + offset };
+}

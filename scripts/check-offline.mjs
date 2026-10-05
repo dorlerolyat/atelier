@@ -24,6 +24,7 @@ const ALLOWED_HOSTS = new Set([
 const ALLOWED_URLS = new Set([
   'https://tailwindcss.com', // license banner comment in generated CSS
   'https://bit.ly/wb-precache', // Workbox precache error-message doc link
+  'https://bit.ly/3cXEKWf', // Fabric.js error link
 ]);
 
 if (!existsSync(DIST)) {

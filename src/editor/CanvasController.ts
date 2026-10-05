@@ -1,0 +1,250 @@
+import { ActiveSelection, Canvas, InteractiveFabricObject, Point, Rect, type FabricObject, type Textbox } from 'fabric';
+import type { Element, ElementPatch } from '@/model/doc';
+import { applyElement, createFabricObject, readElementPatch } from './fabricAdapter';
+import { activePage, useEditor } from './store';
+
+// Canva-like selection chrome, applied to every object and multi-selection.
+Object.assign(InteractiveFabricObject.ownDefaults, {
+  borderColor: '#8b5cf6',
+  borderScaleFactor: 1.5,
+  cornerColor: '#ffffff',
+  cornerStrokeColor: '#8b5cf6',
+  cornerStyle: 'circle',
+  cornerSize: 11,
+  transparentCorners: false,
+  padding: 2,
+});
+
+const MIN_ZOOM = 0.05;
+const MAX_ZOOM = 8;
+const FIT_PADDING = 48;
+
+/**
+ * Owns the Fabric canvas and keeps it in sync with the editor store.
+ *
+ *  store → canvas: `reconcile()` diffs elements by reference (Immer gives
+ *                  structural sharing) and only touches changed objects.
+ *  canvas → store: user manipulation is read back as a patch and committed,
+ *                  which re-enters `reconcile()` to normalize the objects.
+ */
+export class CanvasController {
+  readonly canvas: Canvas;
+  private objects = new Map<string, FabricObject>();
+  private ids = new WeakMap<FabricObject, string>();
+  private applied = new Map<string, Element>();
+  private pageSize = { w: 0, h: 0 };
+  private viewSize = { w: 0, h: 0 };
+  /** While true, the zoom follows the container size. Cleared by manual zoom. */
+  private autoFit = true;
+  /** Suppresses canvas → store selection echo while we set the selection ourselves. */
+  private syncingSelection = false;
+  private unsubscribe: () => void;
+
+  constructor(el: HTMLCanvasElement) {
+    this.canvas = new Canvas(el, {
+      preserveObjectStacking: true,
+      controlsAboveOverlay: true,
+      stopContextMenu: true,
+      selectionColor: 'rgba(139, 92, 246, 0.12)',
+      selectionBorderColor: '#8b5cf6',
+      selectionLineWidth: 1,
+    });
+
+    this.canvas.on('object:modified', ({ target }) => this.onModified(target));
+    this.canvas.on('selection:created', () => this.onCanvasSelection());
+    this.canvas.on('selection:updated', () => this.onCanvasSelection());
+    this.canvas.on('selection:cleared', () => this.onCanvasSelection());
+    this.canvas.on('text:editing:exited', ({ target }) => this.onTextExited(target));
+    this.canvas.on('mouse:wheel', (opt) => this.onWheel(opt.e as WheelEvent));
+
+    this.unsubscribe = useEditor.subscribe((s, prev) => {
+      if (s.doc !== prev.doc || s.activePageId !== prev.activePageId) this.reconcile();
+      else if (s.selection !== prev.selection) this.syncSelectionToCanvas();
+    });
+    this.reconcile();
+  }
+
+  dispose(): void {
+    this.unsubscribe();
+    void this.canvas.dispose();
+  }
+
+  // ───────────────────────── store → canvas ─────────────────────────
+
+  reconcile(): void {
+    const state = useEditor.getState();
+    const doc = state.doc;
+    const page = activePage(state);
+    if (!doc || !page) return;
+
+    if (doc.width !== this.pageSize.w || doc.height !== this.pageSize.h) {
+      this.pageSize = { w: doc.width, h: doc.height };
+      this.canvas.clipPath = new Rect({
+        left: 0,
+        top: 0,
+        width: doc.width,
+        height: doc.height,
+        originX: 'left',
+        originY: 'top',
+      });
+      if (this.autoFit) this.fit();
+    }
+    this.canvas.backgroundColor = page.background;
+
+    // Objects inside a multi-selection have group-relative coordinates. Dissolve it so
+    // we can write absolute values; the selection is restored at the end.
+    if (this.canvas.getActiveObject() instanceof ActiveSelection) {
+      this.withSelectionSync(() => this.canvas.discardActiveObject());
+    }
+
+    const seen = new Set<string>();
+    for (const el of page.elements) {
+      seen.add(el.id);
+      const existing = this.objects.get(el.id);
+      if (!existing) {
+        const obj = createFabricObject(el);
+        this.objects.set(el.id, obj);
+        this.ids.set(obj, el.id);
+        this.canvas.add(obj);
+      } else if (this.applied.get(el.id) !== el) {
+        applyElement(existing, el);
+      }
+      this.applied.set(el.id, el);
+    }
+
+    for (const [id, obj] of this.objects) {
+      if (seen.has(id)) continue;
+      this.canvas.remove(obj);
+      this.objects.delete(id);
+      this.applied.delete(id);
+    }
+
+    page.elements.forEach((el, i) => {
+      const obj = this.objects.get(el.id)!;
+      if (this.canvas.item(i) !== obj) this.canvas.moveObjectTo(obj, i);
+    });
+
+    this.syncSelectionToCanvas(true);
+    this.canvas.requestRenderAll();
+  }
+
+  private syncSelectionToCanvas(force = false): void {
+    const want = useEditor.getState().selection;
+    const have = this.canvas.getActiveObjects().map((o) => this.ids.get(o));
+    if (!force && want.length === have.length && want.every((id) => have.includes(id))) return;
+
+    const active = this.canvas.getActiveObject() as Textbox | undefined;
+    if (active?.isEditing && want.length === 1 && have[0] === want[0]) return;
+
+    this.withSelectionSync(() => {
+      this.canvas.discardActiveObject();
+      const objs = want.map((id) => this.objects.get(id)).filter((o): o is FabricObject => !!o?.visible);
+      if (objs.length === 1) this.canvas.setActiveObject(objs[0]!);
+      else if (objs.length > 1) this.canvas.setActiveObject(new ActiveSelection(objs, { canvas: this.canvas }));
+    });
+    this.canvas.requestRenderAll();
+  }
+
+  // ───────────────────────── canvas → store ─────────────────────────
+
+  private onModified(target: FabricObject | undefined): void {
+    if (!target) return;
+    const page = activePage(useEditor.getState());
+    if (!page) return;
+    const byId = new Map(page.elements.map((e) => [e.id, e]));
+    const objs = target instanceof ActiveSelection ? target.getObjects() : [target];
+
+    const patches: Record<string, ElementPatch> = {};
+    for (const obj of objs) {
+      const id = this.ids.get(obj);
+      const el = id && byId.get(id);
+      if (el) patches[el.id] = readElementPatch(obj, el);
+    }
+    useEditor.getState().updateElements(patches);
+  }
+
+  private onTextExited(target: FabricObject | undefined): void {
+    const id = target && this.ids.get(target);
+    const el = id && activePage(useEditor.getState())?.elements.find((e) => e.id === id);
+    if (!el || el.type !== 'text') return;
+    const tb = target as Textbox;
+    if (tb.text === el.text) return;
+    useEditor.getState().updateElements({ [el.id]: { text: tb.text, h: Math.round(tb.height) } });
+  }
+
+  private onCanvasSelection(): void {
+    if (this.syncingSelection) return;
+    const ids = this.canvas
+      .getActiveObjects()
+      .map((o) => this.ids.get(o))
+      .filter((id): id is string => !!id);
+    useEditor.getState().setSelection(ids);
+  }
+
+  private withSelectionSync(fn: () => void): void {
+    this.syncingSelection = true;
+    try {
+      fn();
+    } finally {
+      this.syncingSelection = false;
+    }
+  }
+
+  // ───────────────────────── viewport ─────────────────────────
+
+  resize(width: number, height: number): void {
+    if (width === this.viewSize.w && height === this.viewSize.h) return;
+    this.viewSize = { w: width, h: height };
+    this.canvas.setDimensions({ width, height });
+    if (this.autoFit) this.fit();
+    else this.canvas.requestRenderAll();
+  }
+
+  /** Zoom so the whole page is visible, centered. */
+  fit(): void {
+    const { w: vw, h: vh } = this.viewSize;
+    const { w: pw, h: ph } = this.pageSize;
+    if (!vw || !vh || !pw || !ph) return;
+    const zoom = clamp(Math.min((vw - FIT_PADDING * 2) / pw, (vh - FIT_PADDING * 2) / ph), MIN_ZOOM, MAX_ZOOM);
+    this.canvas.setViewportTransform([zoom, 0, 0, zoom, (vw - pw * zoom) / 2, (vh - ph * zoom) / 2]);
+    this.autoFit = true;
+    useEditor.getState().setZoom(zoom);
+    this.canvas.requestRenderAll();
+  }
+
+  /** Set an absolute zoom level, anchored at a viewport point (default: center). */
+  zoomTo(zoom: number, at?: Point): void {
+    const z = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+    this.canvas.zoomToPoint(at ?? new Point(this.viewSize.w / 2, this.viewSize.h / 2), z);
+    this.autoFit = false;
+    useEditor.getState().setZoom(z);
+  }
+
+  private onWheel(e: WheelEvent): void {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.ctrlKey || e.metaKey) {
+      // Pinch-zoom on trackpads also arrives as ctrl+wheel.
+      const factor = Math.exp(-e.deltaY * 0.01);
+      this.zoomTo(this.canvas.getZoom() * factor, new Point(e.offsetX, e.offsetY));
+    } else {
+      const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
+      const dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY;
+      this.canvas.relativePan(new Point(-dx, -dy));
+      this.autoFit = false;
+    }
+  }
+
+  // ───────────────────────── queries ─────────────────────────
+
+  isEditingText(): boolean {
+    return !!(this.canvas.getActiveObject() as Textbox | undefined)?.isEditing;
+  }
+}
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, n));
+}
+
+/** The single mounted controller, for imperative calls from UI (zoom buttons, shortcuts). */
+export const controllerRef: { current: CanvasController | null } = { current: null };
