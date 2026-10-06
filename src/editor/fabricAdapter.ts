@@ -33,6 +33,8 @@ const COMMON = {
   strokeUniform: true,
   lockScalingFlip: true,
   objectCaching: true,
+  perPixelTargetFind: true,
+  targetFindTolerance: 4,
 } as const;
 
 export async function createFabricObjectAsync(el: Element): Promise<FabricObject> {

@@ -10,6 +10,7 @@ export interface ContextMenuData {
   canvasX: number;
   canvasY: number;
   targetId: string | null;
+  overlappingIds?: string[];
 }
 
 interface ContextMenuProps {
@@ -165,6 +166,39 @@ export function ContextMenu({ menuData, onClose }: ContextMenuProps) {
       style={{ left: `${posX}px`, top: `${posY}px` }}
       className="fixed z-50 w-56 rounded-2xl border border-ink-700 bg-ink-900/95 p-1.5 shadow-2xl backdrop-blur text-xs text-ink-200 select-none animate-in fade-in zoom-in-95 duration-100"
     >
+      {menuData.overlappingIds && menuData.overlappingIds.length > 1 && (
+        <div className="mb-2 border-b border-ink-800 pb-1.5">
+          <div className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-ink-500">
+            Select Layer Under Pointer
+          </div>
+          <div className="mt-1 space-y-0.5 max-h-28 overflow-y-auto">
+            {menuData.overlappingIds.map((id) => {
+              const el = page.elements.find((e) => e.id === id);
+              if (!el) return null;
+              const isSelected = effectiveSelection.includes(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    useEditor.getState().setSelection([id]);
+                    onClose();
+                  }}
+                  className={`flex w-full items-center justify-between rounded-lg px-2 py-1 text-left transition ${
+                    isSelected
+                      ? 'bg-brand-600/30 text-brand-300 font-medium'
+                      : 'hover:bg-ink-800 hover:text-white text-ink-300'
+                  }`}
+                >
+                  <span className="truncate">{el.name || el.type}</span>
+                  {isSelected && <span className="text-[10px] text-brand-400">✓</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {hasSelection ? (
         <>
           {/* Element Selection Context Actions */}

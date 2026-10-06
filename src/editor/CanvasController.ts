@@ -14,6 +14,8 @@ Object.assign(InteractiveFabricObject.ownDefaults, {
   cornerSize: 11,
   transparentCorners: false,
   padding: 2,
+  perPixelTargetFind: true,
+  targetFindTolerance: 4,
 });
 
 const MIN_ZOOM = 0.05;
@@ -50,7 +52,7 @@ export class CanvasController {
   private syncingSelection = false;
   private snapGuides = new SnapGuideController();
   private unsubscribe: () => void;
-  public onContextMenu?: (data: { x: number; y: number; canvasX: number; canvasY: number; targetId: string | null }) => void;
+  public onContextMenu?: (data: { x: number; y: number; canvasX: number; canvasY: number; targetId: string | null; overlappingIds?: string[] }) => void;
 
   constructor(el: HTMLCanvasElement) {
     this.canvas = new Canvas(el, {
@@ -60,6 +62,32 @@ export class CanvasController {
       selectionColor: 'rgba(139, 92, 246, 0.12)',
       selectionBorderColor: '#8b5cf6',
       selectionLineWidth: 1,
+      perPixelTargetFind: true,
+      targetFindTolerance: 4,
+    });
+
+    this.canvas.on('mouse:down', (opt) => {
+      const e = opt.e as MouseEvent;
+      if (e && (e.altKey || e.metaKey)) {
+        const scenePoint = this.canvas.getScenePoint(e);
+        const candidates = this.getOverlappingTargets(scenePoint);
+        if (candidates.length > 1) {
+          const currentActive = this.canvas.getActiveObject();
+          const currIdx = candidates.findIndex((c) => c === currentActive);
+          const nextIdx = (currIdx + 1) % candidates.length;
+          const nextTarget = candidates[nextIdx];
+          if (nextTarget) {
+            const nextId = this.ids.get(nextTarget);
+            if (nextId) {
+              this.withSelectionSync(() => {
+                this.canvas.setActiveObject(nextTarget);
+              });
+              useEditor.getState().setSelection([nextId]);
+              this.canvas.requestRenderAll();
+            }
+          }
+        }
+      }
     });
 
     this.canvas.on('object:moving', ({ target }) => {
@@ -96,6 +124,10 @@ export class CanvasController {
         e.stopPropagation();
       }
 
+      const scenePoint = this.canvas.getScenePoint(e);
+      const overlappingObjs = this.getOverlappingTargets(scenePoint);
+      const overlappingIds = overlappingObjs.map((o) => this.ids.get(o)).filter((id): id is string => !!id);
+
       const target = opt.target;
       let targetId: string | null = null;
 
@@ -109,9 +141,18 @@ export class CanvasController {
           useEditor.getState().setSelection([id]);
           this.canvas.requestRenderAll();
         }
+      } else if (overlappingIds.length > 0 && overlappingIds[0]) {
+        const chosenId = overlappingIds[0];
+        targetId = chosenId;
+        const obj = this.objects.get(chosenId);
+        if (obj) {
+          this.withSelectionSync(() => {
+            this.canvas.setActiveObject(obj);
+          });
+          useEditor.getState().setSelection([chosenId]);
+          this.canvas.requestRenderAll();
+        }
       }
-
-      const scenePoint = this.canvas.getScenePoint(e);
 
       if (this.onContextMenu) {
         this.onContextMenu({
@@ -120,6 +161,7 @@ export class CanvasController {
           canvasX: Math.round(scenePoint.x),
           canvasY: Math.round(scenePoint.y),
           targetId,
+          overlappingIds,
         });
       }
     });
@@ -407,6 +449,18 @@ export class CanvasController {
   }
 
   // ───────────────────────── queries ─────────────────────────
+
+  getOverlappingTargets(scenePoint: Point): FabricObject[] {
+    const objects = this.canvas.getObjects().filter((o): o is FabricObject => !!o && o.visible && !(o instanceof Rect && this.pageCardObjects.includes(o)));
+    const hits: FabricObject[] = [];
+    for (let i = objects.length - 1; i >= 0; i--) {
+      const obj = objects[i];
+      if (obj && this.canvas._checkTarget(obj, scenePoint)) {
+        hits.push(obj);
+      }
+    }
+    return hits;
+  }
 
   isEditingText(): boolean {
     return !!(this.canvas.getActiveObject() as Textbox | undefined)?.isEditing;
