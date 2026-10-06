@@ -16,6 +16,8 @@ Object.assign(InteractiveFabricObject.ownDefaults, {
   padding: 2,
   perPixelTargetFind: true,
   targetFindTolerance: 4,
+  snapAngle: 15,
+  snapThreshold: 5,
 });
 
 const MIN_ZOOM = 0.05;
@@ -102,6 +104,11 @@ export class CanvasController {
       const page = activePage(useEditor.getState());
       if (doc && page && target) {
         this.snapGuides.handleObjectScaling(target, doc, page, this.canvas, this.ids.get(target));
+      }
+    });
+    this.canvas.on('object:rotating', ({ target }) => {
+      if (target) {
+        this.snapGuides.handleObjectRotating(target, this.canvas);
       }
     });
     this.canvas.on('object:modified', ({ target }) => {

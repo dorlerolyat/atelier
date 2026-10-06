@@ -204,6 +204,83 @@ export class SnapGuideController {
   }
 
   /**
+   * Rotation handle snapping & angle HUD feedback.
+   * Snaps rotation to common angles (0°, 15°, 30°, 45°, 60°, 75°, 90°, etc.)
+   * and renders a visual guide line + angle degree badge overlay.
+   */
+  handleObjectRotating(target: FabricObject, canvas: Canvas): void {
+    this.clearGuides(canvas);
+
+    const COMMON_ANGLES = [
+      0, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210, 225, 240, 255, 270, 285, 300, 315, 330, 360,
+    ];
+    const MAJOR_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315, 360];
+
+    const currentAngle = (Math.round(target.angle) % 360 + 360) % 360;
+
+    let nearestAngle = currentAngle;
+    let minDiff = 5;
+
+    for (const a of COMMON_ANGLES) {
+      const diff = Math.abs(currentAngle - a);
+      if (diff < minDiff) {
+        minDiff = diff;
+        nearestAngle = a % 360;
+      }
+    }
+
+    if (minDiff < 5) {
+      target.set({ angle: nearestAngle });
+    }
+
+    const displayAngle = (Math.round(target.angle) % 360 + 360) % 360;
+    const isMajor = MAJOR_ANGLES.includes(displayAngle);
+
+    // Draw alignment guide line for major cardinal/diagonal angles
+    if (isMajor) {
+      const rad = (displayAngle * Math.PI) / 180;
+      const len = 400;
+      const x1 = target.left - len * Math.sin(rad);
+      const y1 = target.top + len * Math.cos(rad);
+      const x2 = target.left + len * Math.sin(rad);
+      const y2 = target.top - len * Math.cos(rad);
+
+      const guideLine = new Line([x1, y1, x2, y2], {
+        stroke: '#ec4899',
+        strokeWidth: 1.5,
+        strokeDashArray: [4, 4],
+        selectable: false,
+        evented: false,
+      });
+      this.guideObjects.push(guideLine);
+      canvas.add(guideLine);
+    }
+
+    // Floating Angle HUD Badge (e.g. "45°")
+    const badgeText = `${displayAngle}°`;
+    const targetH = target.height * target.scaleY;
+    const hudBadge = new Text(badgeText, {
+      left: target.left,
+      top: target.top - targetH / 2 - 42,
+      fontSize: 12,
+      fontFamily: 'system-ui, sans-serif',
+      fontWeight: 700,
+      fill: '#ffffff',
+      backgroundColor: isMajor ? '#ec4899' : '#8b5cf6',
+      padding: 4,
+      rx: 4,
+      ry: 4,
+      selectable: false,
+      evented: false,
+      originX: 'center',
+      originY: 'center',
+    });
+
+    this.guideObjects.push(hudBadge);
+    canvas.add(hudBadge);
+  }
+
+  /**
    * Detects equal spacing gaps between elements.
    */
   private findEqualGap(
