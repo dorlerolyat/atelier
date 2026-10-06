@@ -14,8 +14,7 @@ const SHORTCUT_CATEGORIES: ShortcutCategory[] = [
   {
     title: 'Rotation & Transformation',
     items: [
-      { keys: ['R'], description: 'Rotate selected element +90° (or add Rectangle if empty)' },
-      { keys: ['Shift', 'R'], description: 'Rotate selected element -90°' },
+      { keys: ['Drag Rotate Handle'], description: 'Rotate with built-in 15° snapping & angle HUD' },
       { keys: ['Arrow Keys'], description: 'Nudge element position by 1px' },
       { keys: ['Shift', 'Arrow Keys'], description: 'Nudge element position by 10px' },
     ],

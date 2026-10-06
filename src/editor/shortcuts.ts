@@ -110,28 +110,12 @@ export function useKeyboardShortcuts() {
         return;
       }
 
-      // Rotate / Rectangle: 'R' key
+      // Insert Rectangle shape: 'R' key (when no modifier)
       if (!isMod && key === 'r') {
         e.preventDefault();
         const state = useEditor.getState();
-        const sel = state.selection;
-        const page = activePage(state);
         const doc = state.doc;
-
-        if (sel.length > 0 && page) {
-          // Rotate selected elements by +90° (or -90° with Shift)
-          const patches: Record<string, { rotation: number }> = {};
-          for (const id of sel) {
-            const el = page.elements.find((e) => e.id === id);
-            if (el && !el.locked) {
-              const delta = isShift ? -90 : 90;
-              const nextRotation = (el.rotation + delta + 360) % 360;
-              patches[id] = { rotation: nextRotation };
-            }
-          }
-          state.updateElements(patches, 'rotate');
-        } else if (sel.length === 0 && doc) {
-          // Insert a Rectangle shape when no element is selected
+        if (doc) {
           const rect = createShape(doc, 'rect');
           state.addElements([rect]);
         }
