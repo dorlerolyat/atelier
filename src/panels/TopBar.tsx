@@ -9,6 +9,7 @@ import { PositionToolbar } from './PositionToolbar';
 import { downloadAtelierFile } from '@/platform/fileIO';
 import { ExportModal } from '@/components/ExportModal';
 import { ResizeModal } from '@/components/ResizeModal';
+import { KeyboardShortcutsModal } from '@/components/KeyboardShortcutsModal';
 import { exportPage, runExport, type ExportFormat } from '@/platform/export';
 
 export function TopBar() {
@@ -30,6 +31,7 @@ export function TopBar() {
 
   const [showExportModal, setShowExportModal] = useState(false);
   const [showResizeModal, setShowResizeModal] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
@@ -39,8 +41,15 @@ export function TopBar() {
         setShowExportMenu(false);
       }
     }
+    function handleToggleShortcuts() {
+      setShowShortcutsModal((prev) => !prev);
+    }
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    window.addEventListener('toggle-shortcuts-modal', handleToggleShortcuts);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('toggle-shortcuts-modal', handleToggleShortcuts);
+    };
   }, []);
 
   if (!doc || !page) return null;
@@ -153,6 +162,14 @@ export function TopBar() {
             className="rounded px-2 py-1 text-ink-300 hover:bg-ink-800 hover:text-white"
           >
             Fit
+          </button>
+          <div className="h-4 w-px bg-ink-800" />
+          <button
+            onClick={() => setShowShortcutsModal(true)}
+            className="rounded border border-ink-700 bg-ink-800 px-2.5 py-1 text-ink-300 font-medium hover:border-brand-500 hover:text-white transition"
+            title="View Keyboard Shortcuts (Shift + ?)"
+          >
+            ⌨️ Shortcuts
           </button>
           <div className="h-4 w-px bg-ink-800" />
           <button
@@ -269,6 +286,7 @@ export function TopBar() {
 
       <ExportModal isOpen={showExportModal} onClose={() => setShowExportModal(false)} />
       <ResizeModal isOpen={showResizeModal} onClose={() => setShowResizeModal(false)} />
+      <KeyboardShortcutsModal isOpen={showShortcutsModal} onClose={() => setShowShortcutsModal(false)} />
     </>
   );
 }
