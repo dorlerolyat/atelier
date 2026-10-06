@@ -8,6 +8,7 @@ import { ImageToolbar } from './ImageToolbar';
 import { PositionToolbar } from './PositionToolbar';
 import { downloadAtelierFile } from '@/platform/fileIO';
 import { ExportModal } from '@/components/ExportModal';
+import { ResizeModal } from '@/components/ResizeModal';
 import { exportPage, runExport, type ExportFormat } from '@/platform/export';
 
 export function TopBar() {
@@ -28,6 +29,7 @@ export function TopBar() {
   }, [page, selection]);
 
   const [showExportModal, setShowExportModal] = useState(false);
+  const [showResizeModal, setShowResizeModal] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
@@ -44,6 +46,8 @@ export function TopBar() {
   if (!doc || !page) return null;
 
   const firstSel = selected[0];
+  const currentW = page.width ?? doc.width;
+  const currentH = page.height ?? doc.height;
 
   const handleQuickExportPage = (fmt: ExportFormat) => {
     if (controllerRef.current) {
@@ -85,7 +89,7 @@ export function TopBar() {
   return (
     <>
       <div className="flex h-12 items-center justify-between border-b border-ink-800 bg-ink-900 px-4 text-xs">
-        {/* Left controls: Home & Doc Title */}
+        {/* Left controls: Home & Doc Title & Resize */}
         <div className="flex items-center gap-3">
           <button
             onClick={closeDoc}
@@ -100,6 +104,16 @@ export function TopBar() {
             onChange={(e) => setTitle(e.target.value)}
             className="rounded border border-transparent bg-transparent px-2 py-1 font-semibold text-white transition hover:border-ink-700 focus:border-brand-500 focus:outline-none"
           />
+          <div className="h-4 w-px bg-ink-800" />
+          <button
+            type="button"
+            onClick={() => setShowResizeModal(true)}
+            className="flex items-center gap-1 rounded border border-ink-700 bg-ink-800 px-2.5 py-1 text-ink-300 hover:border-brand-500 hover:text-white transition font-medium"
+            title="Resize Page & Canvas Dimensions"
+          >
+            <span>📐</span>
+            <span>Resize ({currentW}×{currentH}px)</span>
+          </button>
         </div>
 
         {/* Middle controls: Contextual properties of selection */}
@@ -254,6 +268,7 @@ export function TopBar() {
       </div>
 
       <ExportModal isOpen={showExportModal} onClose={() => setShowExportModal(false)} />
+      <ResizeModal isOpen={showResizeModal} onClose={() => setShowResizeModal(false)} />
     </>
   );
 }

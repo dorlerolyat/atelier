@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { controllerRef } from '@/editor/CanvasController';
 import { activePage, useEditor } from '@/editor/store';
 import { exportPage, type ExportFormat } from '@/platform/export';
+import { ResizeModal } from '@/components/ResizeModal';
 
 interface PageBarProps {
   viewMode?: 'canvas' | 'grid';
@@ -80,6 +81,7 @@ export function PageBar({ viewMode = 'canvas', onToggleViewMode }: PageBarProps)
   const setPageBackground = useEditor((s) => s.setPageBackground);
 
   const [showAddMenu, setShowAddMenu] = useState(false);
+  const [showResizeModal, setShowResizeModal] = useState(false);
   const [contextMenuPageId, setContextMenuPageId] = useState<string | null>(null);
 
   const addMenuRef = useRef<HTMLDivElement>(null);
@@ -273,8 +275,19 @@ export function PageBar({ viewMode = 'canvas', onToggleViewMode }: PageBarProps)
         </div>
       </div>
 
-      {/* Right controls: Background & Add Page Split-Button */}
+      {/* Right controls: Background & Resize & Duplicate/Delete & Add Page */}
       <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => setShowResizeModal(true)}
+          className="rounded px-2 py-1 hover:bg-ink-800 hover:text-white text-ink-300 font-medium"
+          title="Resize Current Page Dimensions"
+        >
+          📐 Resize Page
+        </button>
+
+        <div className="h-4 w-px bg-ink-800" />
+
         {/* Background Color Picker */}
         <label className="flex items-center gap-1.5 cursor-pointer text-ink-400" title="Page Background Color">
           <span>Background:</span>
@@ -377,6 +390,8 @@ export function PageBar({ viewMode = 'canvas', onToggleViewMode }: PageBarProps)
           )}
         </div>
       </div>
+
+      <ResizeModal isOpen={showResizeModal} onClose={() => setShowResizeModal(false)} />
     </div>
   );
 }

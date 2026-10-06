@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useEditor } from '@/editor/store';
 import { TemplatesPanel } from './TemplatesPanel';
 import { ElementsPanel } from './ElementsPanel';
 import { TextPanel } from './TextPanel';
@@ -10,6 +11,8 @@ type Tab = 'templates' | 'elements' | 'text' | 'uploads' | 'icons' | 'layers';
 
 export function LeftSidebar() {
   const [activeTab, setActiveTab] = useState<Tab>('templates');
+  const isLayersPinned = useEditor((s) => s.isLayersPinned);
+  const togglePinLayers = useEditor((s) => s.togglePinLayers);
 
   return (
     <div className="flex h-full border-r border-ink-800 bg-ink-950 select-none">
@@ -74,7 +77,9 @@ export function LeftSidebar() {
           type="button"
           onClick={() => setActiveTab('layers')}
           className={`flex flex-col items-center gap-1 rounded-lg p-2 text-[10px] font-medium transition ${
-            activeTab === 'layers' ? 'bg-brand-600/20 text-brand-400' : 'text-ink-500 hover:text-white'
+            activeTab === 'layers' || isLayersPinned
+              ? 'bg-brand-600/20 text-brand-400'
+              : 'text-ink-500 hover:text-white'
           }`}
         >
           <span className="text-base">🥞</span>
@@ -89,7 +94,25 @@ export function LeftSidebar() {
         {activeTab === 'text' && <TextPanel />}
         {activeTab === 'uploads' && <UploadsPanel />}
         {activeTab === 'icons' && <IconsPanel />}
-        {activeTab === 'layers' && <LayersPanel />}
+        {activeTab === 'layers' &&
+          (!isLayersPinned ? (
+            <LayersPanel />
+          ) : (
+            <div className="p-6 text-center text-xs text-ink-400 space-y-3">
+              <span className="text-2xl block">📍</span>
+              <div className="font-semibold text-white">Layers Panel Pinned</div>
+              <div className="text-ink-500 text-[11px]">
+                The Layers menu is pinned to the side panel on the right.
+              </div>
+              <button
+                type="button"
+                onClick={togglePinLayers}
+                className="rounded-lg border border-ink-700 bg-ink-800 px-3 py-1.5 text-xs text-brand-400 hover:text-white transition"
+              >
+                Unpin Layers Panel
+              </button>
+            </div>
+          ))}
       </div>
     </div>
   );

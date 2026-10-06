@@ -7,6 +7,8 @@ export function LayersPanel() {
   const updateElements = useEditor((s) => s.updateElements);
   const deleteElements = useEditor((s) => s.deleteElements);
   const arrange = useEditor((s) => s.arrange);
+  const isLayersPinned = useEditor((s) => s.isLayersPinned);
+  const togglePinLayers = useEditor((s) => s.togglePinLayers);
 
   if (!page) return null;
 
@@ -14,10 +16,25 @@ export function LayersPanel() {
   const reversedElements = [...page.elements].reverse();
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full select-none">
       <div className="p-3 border-b border-ink-800 flex items-center justify-between">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-500">Layers</h3>
-        <span className="text-xs text-ink-500">{page.elements.length} elements</span>
+        <div className="flex items-center gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-white">Layers</h3>
+          <span className="text-[10px] text-ink-500 font-semibold">({page.elements.length})</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={togglePinLayers}
+          className={`flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold transition ${
+            isLayersPinned
+              ? 'bg-brand-600/30 text-brand-300 border border-brand-500/50'
+              : 'bg-ink-800 text-ink-400 hover:text-white hover:bg-ink-700'
+          }`}
+          title={isLayersPinned ? 'Unpin Layers Panel' : 'Pin Layers Panel to Side'}
+        >
+          <span>{isLayersPinned ? '📍 Pinned' : '📌 Pin'}</span>
+        </button>
       </div>
 
       <div className="flex-1 overflow-y-auto p-2 space-y-1">

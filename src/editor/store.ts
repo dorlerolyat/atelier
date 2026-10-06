@@ -53,6 +53,7 @@ export interface EditorState {
   future: HistoryEntry[];
   zoom: number;
   clipboard: Element[];
+  isLayersPinned: boolean;
 
   openDoc: (doc: Doc) => void;
   closeDoc: () => void;
@@ -64,6 +65,7 @@ export interface EditorState {
   setTitle: (title: string) => void;
   setSelection: (ids: ElementId[]) => void;
   setZoom: (zoom: number) => void;
+  togglePinLayers: () => void;
 
   addElements: (els: Element[], select?: boolean) => void;
   updateElements: (patches: Record<ElementId, ElementPatch>, key?: string) => void;
@@ -80,6 +82,7 @@ export interface EditorState {
   // Page management
   setActivePage: (pageId: string) => void;
   addPage: (background?: string, width?: number, height?: number, name?: string) => void;
+  resizePage: (pageId: string, width: number, height: number, applyToAll?: boolean) => void;
   duplicatePage: (pageId: string) => void;
   deletePage: (pageId: string) => void;
   movePage: (pageId: string, direction: 'up' | 'down') => void;
@@ -362,6 +365,28 @@ export const useEditor = create<EditorState>()((set, get) => ({
       page.background = color;
     });
   },
+
+  resizePage: (pageId, width, height, applyToAll = false) => {
+    get().commit((docDraft) => {
+      if (applyToAll) {
+        docDraft.width = width;
+        docDraft.height = height;
+        for (const p of docDraft.pages) {
+          p.width = width;
+          p.height = height;
+        }
+      } else {
+        const page = docDraft.pages.find((p) => p.id === pageId);
+        if (page) {
+          page.width = width;
+          page.height = height;
+        }
+      }
+    });
+  },
+
+  isLayersPinned: false,
+  togglePinLayers: () => set((s) => ({ isLayersPinned: !s.isLayersPinned })),
 
   // Alignment & Distribution
   alignSelected: (op) => {
