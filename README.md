@@ -2,6 +2,8 @@
 
 A free, open-source design tool that runs entirely in your browser. Make posts, posters, slides, cards and menus, and remove photo backgrounds, with no account and no uploads. Open it once and it keeps working without internet.
 
+**[Open Atelier](https://dorlerolyat.github.io/atelier/)**
+
 ![Choosing a photo of a cat, removing its background, and giving it an orange one](docs/images/demo.gif)
 
 ## Why another design tool
