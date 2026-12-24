@@ -92,9 +92,9 @@ function Home({ sw, onSelectPreset }: HomeProps) {
           </div>
         </section>
 
-        <RecentDesigns />
-
         <PhotoCutoutCard />
+
+        <RecentDesigns />
 
         <section>
           <h2 className="mb-4 text-lg font-semibold">Start from a template</h2>

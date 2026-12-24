@@ -1,5 +1,7 @@
 # Atelier: Offline Open-Source Canva Alternative
 
+> **This is the original plan, kept for history.** Some choices changed along the way. See the [README](../README.md) and [CONTRIBUTING](../CONTRIBUTING.md) for how Atelier works today.
+
 **Goal:** a design tool as easy to use as Canva that runs **100% offline** once loaded. No accounts, no telemetry, no network calls at runtime. It ships as an **installable web app (PWA)**: open it once from any static host (or `localhost`), install it, and from then on it works with no connection. Everything it needs (fonts, templates, icons, AI models) is cached on the device.
 
 **License:** **AGPL-3.0**. Since Atelier is a web app, AGPL means anyone who hosts a modified version for others has to publish their changes, which keeps forks open. Bundled assets keep their own licenses (OFL/CC0/MIT).

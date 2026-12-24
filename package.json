@@ -1,10 +1,13 @@
 {
   "name": "atelier",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
   "description": "A fully offline, open-source Canva alternative.",
   "license": "AGPL-3.0-only",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "licenses": "node scripts/third-party.mjs",
     "fonts": "node scripts/build-fonts.mjs",

@@ -5,6 +5,7 @@ import { downloadBytes, pixels, quickExport, savedElements } from './helpers';
 test.skip(!existsSync('dist/models/cutout.json'), 'built without the background-removal model');
 test.setTimeout(90_000);
 
+// Photo by Rachel Michetti (CC0), from the scikit-image test pictures.
 const photo = readFileSync('e2e/fixtures/coffee.jpg').toString('base64');
 
 async function addPhoto(page: Page) {
