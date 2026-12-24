@@ -26,6 +26,7 @@ import type {
   SvgElement,
   TextElement,
 } from '@/model/doc';
+import { resolveFace } from '@/model/fonts';
 
 const COMMON = {
   originX: 'center',
@@ -154,6 +155,7 @@ function applyShape(obj: FabricObject, el: ShapeElement, common: object) {
 }
 
 function applyText(obj: Textbox, el: TextElement, common: object) {
+  const face = resolveFace(el.fontFamily, el.fontWeight, el.fontStyle);
   const props: Partial<Textbox> = {
     ...common,
     objectCaching: false,
@@ -161,11 +163,13 @@ function applyText(obj: Textbox, el: TextElement, common: object) {
     width: el.w,
     fontFamily: el.fontFamily,
     fontSize: el.fontSize,
-    fontWeight: el.fontWeight,
-    fontStyle: el.fontStyle,
+    // Draw with a face that exists, so the browser never fakes bold or italic.
+    fontWeight: face?.weight ?? el.fontWeight,
+    fontStyle: face?.style ?? el.fontStyle,
     underline: el.underline,
     fill: el.color,
-    textAlign: el.align,
+    // Fabric's plain 'justify' also stretches the last line of a paragraph.
+    textAlign: el.align === 'justify' ? 'justify-left' : el.align,
     lineHeight: el.lineHeight,
     charSpacing: el.letterSpacing,
   };
@@ -175,6 +179,23 @@ function applyText(obj: Textbox, el: TextElement, common: object) {
   obj.initDimensions();
   // Text height is derived from content: anchor at the top so text grows downward.
   obj.set({ left: el.x + el.w / 2, top: el.y + obj.height / 2 });
+}
+
+/** Rounded corners, expressed in the image's own unscaled pixels. */
+function roundedClip(nativeW: number, nativeH: number, el: ImageElement): Rect | undefined {
+  const r = Math.min(el.cornerRadius, el.w / 2, el.h / 2);
+  if (r <= 0) return undefined;
+  return new Rect({
+    originX: 'center',
+    originY: 'center',
+    left: 0,
+    top: 0,
+    width: nativeW,
+    height: nativeH,
+    strokeWidth: 0,
+    rx: (r * nativeW) / el.w,
+    ry: (r * nativeH) / el.h,
+  });
 }
 
 const appliedFilterKeys = new WeakMap<FabricObject, string>();
@@ -194,6 +215,7 @@ function applyImage(obj: FabricObject, el: ImageElement, common: object) {
     obj.set({
       scaleX: el.w / nativeW,
       scaleY: el.h / nativeH,
+      clipPath: roundedClip(nativeW, nativeH, el),
     });
 
     // applyFilters() re-rasterizes the whole image, so skip it when filters are unchanged.
@@ -235,10 +257,35 @@ function applySvg(obj: FabricObject, el: SvgElement, common: object) {
 
   if (obj instanceof Group) {
     obj.forEachObject((child) => {
-      if (el.fill) child.set({ fill: el.fill });
-      if (el.stroke) child.set({ stroke: el.stroke, strokeWidth: el.strokeWidth });
+      const paint = originalPaint(child);
+      // Recolor only what was painted: outline icons must stay outlines.
+      child.set({
+        fill: paint.fill ? el.fill || paint.fill : null,
+        stroke: el.stroke ?? (paint.stroke ? el.fill || paint.stroke : null),
+        strokeWidth: el.stroke ? el.strokeWidth : paint.strokeWidth,
+      });
     });
+    obj.set({ dirty: true });
   }
+}
+
+interface Paint {
+  fill: string | null;
+  stroke: string | null;
+  strokeWidth: number;
+}
+
+const originalPaints = new WeakMap<FabricObject, Paint>();
+
+/** How a path was painted in the source SVG, remembered from before any recoloring. */
+function originalPaint(child: FabricObject): Paint {
+  let paint = originalPaints.get(child);
+  if (!paint) {
+    const color = (v: unknown) => (typeof v === 'string' && v && v !== 'none' && v !== 'transparent' ? v : null);
+    paint = { fill: color(child.fill), stroke: color(child.stroke), strokeWidth: child.strokeWidth };
+    originalPaints.set(child, paint);
+  }
+  return paint;
 }
 
 export interface Geometry {

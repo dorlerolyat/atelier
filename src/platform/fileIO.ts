@@ -1,5 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { Doc } from '@/model/doc';
+import { parseDoc } from '@/model/migrate';
 
 /**
  * Packs a document into a portable `.atelier` ZIP file.
@@ -30,33 +31,17 @@ export function downloadAtelierFile(doc: Doc): void {
   URL.revokeObjectURL(url);
 }
 
-/**
- * Parses an `.atelier` ZIP file or raw JSON file into a Doc object.
- */
+/** Reads an `.atelier` archive, or the bare JSON of one, and brings it up to date. */
 export async function parseAtelierFile(file: File): Promise<Doc> {
-  const buffer = await file.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
-
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b; // "PK"
+  const json = isZip ? unzipSync(bytes)['document.json'] : bytes;
+  if (!json) throw new Error("This file isn't a valid Atelier design.");
+  let value: unknown;
   try {
-    // Attempt ZIP extraction
-    const unzipped = unzipSync(bytes);
-    const docFile = unzipped['document.json'];
-    if (!docFile) {
-      throw new Error('Invalid .atelier file: missing document.json');
-    }
-    const jsonString = strFromU8(docFile);
-    const doc = JSON.parse(jsonString) as Doc;
-    if (!doc.id || !doc.pages) {
-      throw new Error('Invalid document schema');
-    }
-    return doc;
+    value = JSON.parse(strFromU8(json));
   } catch {
-    // Fallback: raw JSON parse if file was saved uncompressed
-    const text = strFromU8(bytes);
-    const doc = JSON.parse(text) as Doc;
-    if (!doc.id || !doc.pages) {
-      throw new Error('Invalid document schema');
-    }
-    return doc;
+    throw new Error("This file isn't a valid Atelier design.");
   }
+  return parseDoc(value);
 }

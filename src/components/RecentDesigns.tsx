@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import type { Doc } from '@/model/doc';
 import { useEditor } from '@/editor/store';
-import { deleteDocFromDB, duplicateDocInDB, listDocsFromDB, saveDocToDB } from '@/platform/db';
+import { deleteDocFromDB, duplicateDocInDB, listDocsFromDB, saveDocToDB, withFreeId } from '@/platform/db';
 import { downloadAtelierFile, parseAtelierFile } from '@/platform/fileIO';
 
 function formatRelativeTime(timestamp: number, now: number): string {
@@ -71,7 +71,7 @@ export function RecentDesigns() {
     if (!file) return;
 
     try {
-      const importedDoc = await parseAtelierFile(file);
+      const importedDoc = await withFreeId(await parseAtelierFile(file));
       await saveDocToDB(importedDoc);
       openDoc(importedDoc);
     } catch (err) {

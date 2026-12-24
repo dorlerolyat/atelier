@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { useEditor } from '@/editor/store';
+import { useEditor, useInsertArea } from '@/editor/store';
 import { createImage } from '@/model/factory';
 import { ImportDocModal } from '@/components/ImportDocModal';
 
@@ -12,7 +12,7 @@ interface UploadedAsset {
 }
 
 export function UploadsPanel() {
-  const doc = useEditor((s) => s.doc);
+  const area = useInsertArea();
   const addElements = useEditor((s) => s.addElements);
   const [assets, setAssets] = useState<UploadedAsset[]>([]);
   const [pendingDocFile, setPendingDocFile] = useState<File | null>(null);
@@ -20,7 +20,7 @@ export function UploadsPanel() {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
 
-  if (!doc) return null;
+  if (!area) return null;
 
   const handleImageFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -56,7 +56,7 @@ export function UploadsPanel() {
   };
 
   const handleInsertImage = (asset: UploadedAsset) => {
-    const el = createImage(doc, asset.src, asset.width, asset.height, asset.name);
+    const el = createImage(area, asset.src, asset.width, asset.height, asset.name);
     addElements([el]);
   };
 

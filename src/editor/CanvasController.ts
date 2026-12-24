@@ -6,10 +6,19 @@ import {
   Rect,
   Shadow,
   Text,
+  cache,
   type FabricObject,
   type Textbox,
 } from 'fabric';
-import type { DocumentElement, Element, ElementPatch } from '@/model/doc';
+import {
+  pageSheets,
+  pageSize,
+  type DocumentElement,
+  type Element,
+  type ElementPatch,
+  type TextElement,
+} from '@/model/doc';
+import { isFontReady, loadFont } from '@/model/fonts';
 import { applyElement, createFabricObject, createFabricObjectAsync, readElementPatch } from './fabricAdapter';
 import { SnapGuideController } from './snapping';
 import { activePage, useEditor } from './store';
@@ -34,10 +43,6 @@ const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 8;
 const FIT_PADDING = 48;
 const DESK_COLOR = '#0f172a';
-/** Pages taller than this are shown as a vertically flowing multi-sheet document. */
-export const DOC_WORKSPACE_MIN_HEIGHT = 1150;
-export const DOC_PAGE_HEIGHT = 1080;
-export const DOC_PAGE_GAP = 40;
 
 /**
  * Owns the Fabric canvas and keeps it in sync with the editor store.
@@ -57,9 +62,12 @@ export class CanvasController {
   /** Latest async load per element, so stale loads are discarded. */
   private loadTokens = new Map<string, number>();
   private pageSize = { w: 0, h: 0 };
+  /** Height `fit()` frames: the whole page, or one sheet of a flow. */
+  private fitHeight = 0;
   private viewSize = { w: 0, h: 0 };
   /** While true, the zoom follows the container size. Cleared by manual zoom. */
   private autoFit = true;
+  private heightSyncQueued = false;
   /** Suppresses canvas → store selection echo while we set the selection ourselves. */
   private syncingSelection = false;
   private snapGuides = new SnapGuideController();
@@ -220,24 +228,24 @@ export class CanvasController {
     const page = activePage(state);
     if (!doc || !page) return;
 
-    const pageW = page.width ?? doc.width;
-    const pageH = page.height ?? doc.height;
-    const isDocWorkspace = pageH > DOC_WORKSPACE_MIN_HEIGHT;
+    const { width: pageW, height: pageH } = pageSize(doc, page);
+    const sheets = pageSheets(doc, page);
 
-    const pageChanged = pageW !== this.pageSize.w || pageH !== this.pageSize.h;
+    const pageChanged = pageW !== this.pageSize.w || pageH !== this.pageSize.h || sheets[0]!.height !== this.fitHeight;
     if (pageChanged) {
       this.pageSize = { w: pageW, h: pageH };
-      this.canvas.clipPath = isDocWorkspace
+      this.fitHeight = sheets[0]!.height;
+      this.canvas.clipPath = page.flow
         ? undefined
         : new Rect({ left: 0, top: 0, width: pageW, height: pageH, originX: 'left', originY: 'top' });
       if (this.autoFit) this.fit();
     }
 
     // Page chrome (paper cards) only depends on size + background, so rebuild it only when those change.
-    const chromeKey = `${pageW}x${pageH}|${page.background}`;
+    const chromeKey = `${pageW}x${pageH}|${page.background}|${page.flow ? `${page.flow.sheetHeight}+${page.flow.gap}` : ''}`;
     if (chromeKey !== this.chromeKey) {
       this.chromeKey = chromeKey;
-      this.rebuildPageChrome(pageW, pageH, page.background || '#FFFFFF', isDocWorkspace);
+      this.rebuildPageChrome(pageW, pageH, page.background || '#FFFFFF', page.flow ? sheets : null);
     }
 
     // Objects inside a multi-selection have group-relative coordinates. Dissolve it so
@@ -257,15 +265,18 @@ export class CanvasController {
         this.ids.set(obj, el.id);
         this.canvas.add(obj);
         if (el.type === 'image' || el.type === 'svg' || el.type === 'document') this.loadAsync(el);
+        if (el.type === 'text') this.loadTextFont(el);
       } else if (prev !== el) {
         if (el.type === 'document' && (prev as DocumentElement | undefined)?.currentPageIndex !== el.currentPageIndex) {
           this.loadAsync(el);
         } else {
           applyElement(existing, el);
+          if (el.type === 'text') this.loadTextFont(el);
         }
       }
       this.applied.set(el.id, el);
     }
+    this.scheduleHeightSync();
 
     for (const [id, obj] of this.objects) {
       if (seen.has(id)) continue;
@@ -278,6 +289,37 @@ export class CanvasController {
     this.syncZOrder(page.elements);
     this.syncSelectionToCanvas(true);
     this.canvas.requestRenderAll();
+  }
+
+  /** Text drawn before its font arrived was measured with a fallback, so lay it out again. */
+  private loadTextFont(el: TextElement): void {
+    if (isFontReady(el)) return;
+    void loadFont(el).then(() => {
+      const latest = this.applied.get(el.id);
+      const obj = this.objects.get(el.id);
+      if (latest?.type !== 'text' || !obj) return;
+      cache.clearFontCache((obj as Textbox).fontFamily);
+      applyElement(obj, latest);
+      this.scheduleHeightSync();
+      this.canvas.requestRenderAll();
+    });
+  }
+
+  /** Text height comes from its content; the model needs it for aligning and snapping. */
+  private scheduleHeightSync(): void {
+    if (this.heightSyncQueued) return;
+    this.heightSyncQueued = true;
+    queueMicrotask(() => {
+      this.heightSyncQueued = false;
+      const heights: Record<string, number> = {};
+      for (const [id, el] of this.applied) {
+        const obj = this.objects.get(id) as Textbox | undefined;
+        if (el.type !== 'text' || !obj || obj.isEditing || !isFontReady(el)) continue;
+        const h = Math.round(obj.height * 100) / 100;
+        if (Math.abs(h - el.h) > 0.5) heights[id] = h;
+      }
+      if (Object.keys(heights).length) useEditor.getState().syncTextHeights(heights);
+    });
   }
 
   /** Swap a placeholder for the real (async-loaded) Fabric object, keeping z-order and latest state. */
@@ -311,22 +353,25 @@ export class CanvasController {
     });
   }
 
-  private rebuildPageChrome(pageW: number, pageH: number, fill: string, isDocWorkspace: boolean): void {
+  private rebuildPageChrome(
+    pageW: number,
+    pageH: number,
+    fill: string,
+    sheets: { top: number; height: number }[] | null,
+  ): void {
     for (const bgObj of this.pageCardObjects) this.canvas.remove(bgObj);
     this.pageCardObjects = [];
     this.canvas.backgroundColor = DESK_COLOR;
 
     const chrome = { selectable: false, evented: false, objectCaching: true } as const;
-    if (isDocWorkspace) {
-      const numDocPages = Math.max(1, Math.ceil((pageH + DOC_PAGE_GAP) / (DOC_PAGE_HEIGHT + DOC_PAGE_GAP)));
-      for (let i = 0; i < numDocPages; i++) {
-        const topY = i * (DOC_PAGE_HEIGHT + DOC_PAGE_GAP);
+    if (sheets) {
+      sheets.forEach(({ top, height }, i) => {
         const card = new Rect({
           ...chrome,
           left: 0,
-          top: topY,
+          top,
           width: pageW,
-          height: DOC_PAGE_HEIGHT,
+          height,
           fill,
           stroke: '#cbd5e1',
           strokeWidth: 1,
@@ -339,7 +384,7 @@ export class CanvasController {
         const label = new Text(`Page ${i + 1}`, {
           ...chrome,
           left: pageW - 40,
-          top: topY + DOC_PAGE_HEIGHT - 24,
+          top: top + height - 24,
           fontSize: 11,
           fontFamily: 'system-ui, sans-serif',
           fontWeight: 600,
@@ -348,7 +393,7 @@ export class CanvasController {
           originY: 'bottom',
         });
         this.pageCardObjects.push(card, label);
-      }
+      });
     } else {
       // Single page: the canvas clipPath hides anything outside the page, so a plain card is enough.
       this.pageCardObjects.push(
@@ -436,7 +481,7 @@ export class CanvasController {
     const { w: pw, h: ph } = this.pageSize;
     if (!vw || !vh || !pw || !ph) return;
 
-    const targetHeight = ph > DOC_WORKSPACE_MIN_HEIGHT ? DOC_PAGE_HEIGHT : ph;
+    const targetHeight = this.fitHeight;
 
     const zoom = clamp(
       Math.min((vw - FIT_PADDING * 2) / pw, (vh - FIT_PADDING * 2) / targetHeight),

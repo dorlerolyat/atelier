@@ -1,4 +1,4 @@
-import { useEditor } from '@/editor/store';
+import { useEditor, useInsertArea } from '@/editor/store';
 import { createShape } from '@/model/factory';
 
 const SHAPE_PRESETS = [
@@ -8,10 +8,10 @@ const SHAPE_PRESETS = [
 ] as const;
 
 export function ElementsPanel() {
-  const doc = useEditor((s) => s.doc);
+  const area = useInsertArea();
   const addElements = useEditor((s) => s.addElements);
 
-  if (!doc) return null;
+  if (!area) return null;
 
   return (
     <div className="p-4">
@@ -20,7 +20,7 @@ export function ElementsPanel() {
         {SHAPE_PRESETS.map((s) => (
           <button
             key={s.kind}
-            onClick={() => addElements([createShape(doc, s.kind, s.color)])}
+            onClick={() => addElements([createShape(area, s.kind, s.color)])}
             className="flex flex-col items-center justify-center rounded-lg bg-ink-900 p-3 ring-1 ring-ink-800 transition hover:bg-ink-800 hover:ring-brand-500"
           >
             <div

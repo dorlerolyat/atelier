@@ -6,3 +6,5 @@ public/icons
 LICENSE
 playwright-report
 test-results
+src/generated
+THIRD_PARTY.md

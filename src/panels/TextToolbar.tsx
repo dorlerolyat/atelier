@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { FontPicker } from '@/components/FontPicker';
 import type { TextElement, TextAlign } from '@/model/doc';
 import { useEditor } from '@/editor/store';
-import { ensureFontLoaded } from '@/model/fonts';
+import { ensureFontLoaded, findFont } from '@/model/fonts';
 
 interface TextToolbarProps {
   element: TextElement;
@@ -22,6 +22,10 @@ export function TextToolbar({ element }: TextToolbarProps) {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  const font = findFont(element.fontFamily);
+  const canBold = !font || font.weights.some((w) => w >= 700);
+  const canItalic = !font || font.italics.length > 0;
 
   const handleFontChange = async (fontFamily: string) => {
     await ensureFontLoaded(fontFamily);
@@ -98,21 +102,23 @@ export function TextToolbar({ element }: TextToolbarProps) {
       <div className="flex items-center gap-0.5 rounded border border-ink-700 bg-ink-800 p-0.5">
         <button
           type="button"
+          disabled={!canBold}
           onClick={() => updateSelected({ fontWeight: element.fontWeight >= 700 ? 400 : 700 })}
-          className={`px-2 py-0.5 rounded font-bold transition ${
+          className={`px-2 py-0.5 rounded font-bold transition disabled:opacity-30 ${
             element.fontWeight >= 700 ? 'bg-brand-600 text-white' : 'text-ink-400 hover:text-white'
           }`}
-          title="Bold"
+          title={canBold ? 'Bold' : 'This font has no bold'}
         >
           B
         </button>
         <button
           type="button"
+          disabled={!canItalic}
           onClick={() => updateSelected({ fontStyle: element.fontStyle === 'italic' ? 'normal' : 'italic' })}
-          className={`px-2 py-0.5 rounded italic transition ${
+          className={`px-2 py-0.5 rounded italic transition disabled:opacity-30 ${
             element.fontStyle === 'italic' ? 'bg-brand-600 text-white' : 'text-ink-400 hover:text-white'
           }`}
-          title="Italic"
+          title={canItalic ? 'Italic' : 'This font has no italic'}
         >
           I
         </button>

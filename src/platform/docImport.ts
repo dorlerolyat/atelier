@@ -189,6 +189,7 @@ export function parseMarkdownToDocumentPage(
     background: '#FFFFFF',
     width: pageWidth,
     height: totalHeight,
+    flow: { sheetHeight: singlePageHeight, gap: pageGap },
     elements,
   };
 }
@@ -336,6 +337,7 @@ export async function parseDocxToDocumentPage(
     background: '#FFFFFF',
     width: pageWidth,
     height: totalHeight,
+    flow: { sheetHeight: singlePageHeight, gap: pageGap },
     elements,
   };
 }
@@ -417,6 +419,7 @@ export async function parsePdfToDocumentPage(
     background: '#FFFFFF',
     width: docWidth,
     height: totalHeight,
+    flow: { sheetHeight: docHeight, gap: pageGap },
     elements,
   };
 }
@@ -475,19 +478,20 @@ export async function parseDocumentToContainer(
         pageDataUrls.push(canvas.toDataURL('image/png'));
       }
     }
-  } else if (name.endsWith('.docx')) {
-    fileType = 'docx';
-    const buffer = await file.arrayBuffer();
-    const pages = await parseDocxToPages(buffer, canvasWidth, canvasHeight);
-    for (const p of pages) {
-      pageDataUrls.push(renderPageToDataUrl(p));
-    }
   } else {
-    fileType = name.endsWith('.md') ? 'md' : 'txt';
-    const text = await file.text();
-    const pages = parseMarkdownToPages(text, canvasWidth, canvasHeight);
+    let pages: Page[];
+    if (name.endsWith('.docx')) {
+      fileType = 'docx';
+      pages = await parseDocxToPages(await file.arrayBuffer(), canvasWidth, canvasHeight);
+    } else {
+      fileType = name.endsWith('.md') ? 'md' : 'txt';
+      pages = parseMarkdownToPages(await file.text(), canvasWidth, canvasHeight);
+    }
+    const { renderPageSheets } = await import('./render');
     for (const p of pages) {
-      pageDataUrls.push(renderPageToDataUrl(p));
+      for (const canvas of await renderPageSheets({ width: canvasWidth, height: canvasHeight }, p, 1.5)) {
+        pageDataUrls.push(canvas.toDataURL('image/png'));
+      }
     }
   }
 
@@ -508,34 +512,4 @@ export async function parseDocumentToContainer(
     pages: pageDataUrls,
     currentPageIndex: 0,
   };
-}
-
-/**
- * Renders an Atelier Page into a standalone PNG Data URL.
- */
-function renderPageToDataUrl(page: Page, width = 810, height = 1080): string {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-
-  if (ctx) {
-    ctx.fillStyle = page.background || '#FFFFFF';
-    ctx.fillRect(0, 0, width, height);
-
-    for (const el of page.elements) {
-      if (el.type === 'text') {
-        ctx.fillStyle = el.color || '#000000';
-        ctx.font = `${el.fontWeight || 400} ${el.fontSize || 18}px ${el.fontFamily || "'Inter', sans-serif"}`;
-        const lines = el.text.split('\n');
-        let lineY = el.y + el.fontSize;
-        for (const line of lines) {
-          ctx.fillText(line, el.x, lineY);
-          lineY += el.fontSize * (el.lineHeight || 1.3);
-        }
-      }
-    }
-  }
-
-  return canvas.toDataURL('image/png');
 }

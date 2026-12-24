@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useEditor } from '@/editor/store';
+import { useEditor, useInsertArea } from '@/editor/store';
 import { createSvg } from '@/model/factory';
 
 interface BUNDLED_ICON {
@@ -61,11 +61,11 @@ const BUNDLED_ICONS: BUNDLED_ICON[] = [
 ];
 
 export function IconsPanel() {
-  const doc = useEditor((s) => s.doc);
+  const area = useInsertArea();
   const addElements = useEditor((s) => s.addElements);
   const [search, setSearch] = useState('');
 
-  if (!doc) return null;
+  if (!area) return null;
 
   const filtered = BUNDLED_ICONS.filter(
     (icon) =>
@@ -74,7 +74,7 @@ export function IconsPanel() {
   );
 
   const handleInsertIcon = (icon: BUNDLED_ICON) => {
-    const el = createSvg(doc, icon.svg, icon.name);
+    const el = createSvg(area, icon.svg, icon.name);
     addElements([el]);
   };
 

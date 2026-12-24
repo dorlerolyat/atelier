@@ -1,6 +1,16 @@
+import { useMemo } from 'react';
 import { create } from 'zustand';
-import { applyPatches, enablePatches, produceWithPatches, type Patch } from 'immer';
-import type { Doc, Element, ElementId, ElementPatch, Page } from '@/model/doc';
+import { applyPatches, enablePatches, produce, produceWithPatches, type Patch } from 'immer';
+import {
+  insertArea,
+  pageSize,
+  type Size,
+  type Doc,
+  type Element,
+  type ElementId,
+  type ElementPatch,
+  type Page,
+} from '@/model/doc';
 import { cloneElement, newId } from '@/model/factory';
 import { saveDocToDB } from '@/platform/db';
 
@@ -65,6 +75,8 @@ export interface EditorState {
   setTitle: (title: string) => void;
   setSelection: (ids: ElementId[]) => void;
   setZoom: (zoom: number) => void;
+  /** Record measured text heights. Layout bookkeeping, so it isn't an undo step. */
+  syncTextHeights: (heights: Record<ElementId, number>) => void;
   togglePinLayers: () => void;
 
   addElements: (els: Element[], select?: boolean) => void;
@@ -96,6 +108,13 @@ export interface EditorState {
 /** The page currently being edited. */
 export function activePage(s: Pick<EditorState, 'doc' | 'activePageId'>): Page | null {
   return s.doc?.pages.find((p) => p.id === s.activePageId) ?? null;
+}
+
+/** Size of the area new elements should be centered in, for the current page. */
+export function useInsertArea(): Size | null {
+  const doc = useEditor((s) => s.doc);
+  const page = useEditor(activePage);
+  return useMemo(() => (doc && page ? insertArea(doc, page) : null), [doc, page]);
 }
 
 export function selectedElements(s: EditorState): Element[] {
@@ -200,6 +219,17 @@ export const useEditor = create<EditorState>()((set, get) => ({
   },
 
   setZoom: (zoom) => set({ zoom }),
+
+  syncTextHeights: (heights) => {
+    const { doc } = get();
+    if (!doc) return;
+    const next = produce(doc, (draft) => {
+      for (const page of draft.pages) {
+        for (const el of page.elements) if (el.type === 'text' && heights[el.id]) el.h = heights[el.id]!;
+      }
+    });
+    if (next !== doc) set({ doc: next });
+  },
 
   addElements: (els, select = true) => {
     get().commit((_, page) => void page.elements.push(...structuredClone(els)));
@@ -323,6 +353,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       background: srcPage.background,
       width: srcPage.width,
       height: srcPage.height,
+      flow: srcPage.flow,
       name: srcPage.name ? `${srcPage.name} (Copy)` : undefined,
       elements: srcPage.elements.map((e) => cloneElement(e, 0)),
     };
@@ -370,12 +401,14 @@ export const useEditor = create<EditorState>()((set, get) => ({
         for (const p of docDraft.pages) {
           p.width = width;
           p.height = height;
+          delete p.flow;
         }
       } else {
         const page = docDraft.pages.find((p) => p.id === pageId);
         if (page) {
           page.width = width;
           page.height = height;
+          delete page.flow;
         }
       }
     });
@@ -397,14 +430,15 @@ export const useEditor = create<EditorState>()((set, get) => ({
     if (selected.length === 1) {
       // Align single element relative to PAGE
       const el = selected[0]!;
+      const { width, height } = pageSize(doc, page);
       let x = el.x;
       let y = el.y;
       if (op === 'left') x = 0;
-      if (op === 'center') x = Math.round((doc.width - el.w) / 2);
-      if (op === 'right') x = doc.width - el.w;
+      if (op === 'center') x = Math.round((width - el.w) / 2);
+      if (op === 'right') x = width - el.w;
       if (op === 'top') y = 0;
-      if (op === 'middle') y = Math.round((doc.height - el.h) / 2);
-      if (op === 'bottom') y = doc.height - el.h;
+      if (op === 'middle') y = Math.round((height - el.h) / 2);
+      if (op === 'bottom') y = height - el.h;
       patches[el.id] = { x, y };
     } else {
       // Align multiple elements relative to SELECTION BOUNDS

@@ -141,7 +141,7 @@ export function ExportModal({ isOpen, onClose }: ExportModalProps) {
               onChange={(e) => setIncludeBleed(e.target.checked)}
               className="rounded border-ink-700 bg-ink-950 accent-brand-500"
             />
-            <span>Include Bleed Area (Print Crop)</span>
+            <span>Add bleed and crop marks (for print shops)</span>
           </label>
         )}
 

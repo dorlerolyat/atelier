@@ -1,4 +1,4 @@
-import { useEditor } from '@/editor/store';
+import { useEditor, useInsertArea } from '@/editor/store';
 import { createText, type TextPreset, newId } from '@/model/factory';
 import type { TextElement } from '@/model/doc';
 
@@ -72,13 +72,13 @@ const FONT_PAIRINGS: FontPairing[] = [
 ];
 
 export function TextPanel() {
-  const doc = useEditor((s) => s.doc);
+  const area = useInsertArea();
   const addElements = useEditor((s) => s.addElements);
 
-  if (!doc) return null;
+  if (!area) return null;
 
   const handleAddPairing = (p: FontPairing) => {
-    const base = createText(doc, 'heading');
+    const base = createText(area, 'heading');
     const styledText: TextElement = {
       ...base,
       id: newId(),
@@ -101,7 +101,7 @@ export function TextPanel() {
           {BASIC_TEXT.map((t) => (
             <button
               key={t.preset}
-              onClick={() => addElements([createText(doc, t.preset)])}
+              onClick={() => addElements([createText(area, t.preset)])}
               className="flex w-full flex-col rounded-lg bg-ink-900 p-3 text-left ring-1 ring-ink-800 transition hover:bg-ink-800 hover:ring-brand-500"
             >
               <span className={`${t.sizeClass} text-white`}>{t.label}</span>

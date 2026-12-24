@@ -1,0 +1,317 @@
+[
+  {
+    "id": "inter",
+    "name": "Inter",
+    "category": "sans-serif",
+    "weights": [300, 400, 500, 600, 700, 800, 900],
+    "italics": [400, 700]
+  },
+  {
+    "id": "roboto",
+    "name": "Roboto",
+    "category": "sans-serif",
+    "weights": [300, 400, 500, 700, 900],
+    "italics": [400, 700]
+  },
+  {
+    "id": "montserrat",
+    "name": "Montserrat",
+    "category": "sans-serif",
+    "weights": [300, 400, 500, 600, 700, 800, 900],
+    "italics": [400, 700]
+  },
+  {
+    "id": "poppins",
+    "name": "Poppins",
+    "category": "sans-serif",
+    "weights": [300, 400, 500, 600, 700, 800],
+    "italics": [400, 700]
+  },
+  {
+    "id": "open-sans",
+    "name": "Open Sans",
+    "category": "sans-serif",
+    "weights": [300, 400, 600, 700, 800],
+    "italics": [400, 700]
+  },
+  {
+    "id": "lato",
+    "name": "Lato",
+    "category": "sans-serif",
+    "weights": [300, 400, 700, 900],
+    "italics": [400, 700]
+  },
+  {
+    "id": "nunito",
+    "name": "Nunito",
+    "category": "sans-serif",
+    "weights": [400, 600, 700, 900],
+    "italics": [400, 700]
+  },
+  {
+    "id": "work-sans",
+    "name": "Work Sans",
+    "category": "sans-serif",
+    "weights": [300, 400, 600, 700, 800],
+    "italics": [400, 700]
+  },
+  {
+    "id": "dm-sans",
+    "name": "DM Sans",
+    "category": "sans-serif",
+    "weights": [400, 500, 700, 900],
+    "italics": [400, 700]
+  },
+  {
+    "id": "raleway",
+    "name": "Raleway",
+    "category": "sans-serif",
+    "weights": [300, 400, 600, 700, 800],
+    "italics": [400, 700]
+  },
+  {
+    "id": "outfit",
+    "name": "Outfit",
+    "category": "sans-serif",
+    "weights": [300, 400, 600, 700, 800],
+    "italics": []
+  },
+  {
+    "id": "manrope",
+    "name": "Manrope",
+    "category": "sans-serif",
+    "weights": [400, 600, 700, 800],
+    "italics": []
+  },
+  {
+    "id": "space-grotesk",
+    "name": "Space Grotesk",
+    "category": "sans-serif",
+    "weights": [300, 400, 500, 700],
+    "italics": []
+  },
+  {
+    "id": "league-spartan",
+    "name": "League Spartan",
+    "category": "sans-serif",
+    "weights": [400, 600, 700, 800, 900],
+    "italics": []
+  },
+  {
+    "id": "oswald",
+    "name": "Oswald",
+    "category": "sans-serif",
+    "weights": [300, 400, 500, 600, 700],
+    "italics": []
+  },
+  {
+    "id": "barlow-condensed",
+    "name": "Barlow Condensed",
+    "category": "sans-serif",
+    "weights": [400, 500, 600, 700, 800],
+    "italics": [400, 700]
+  },
+  {
+    "id": "playfair-display",
+    "name": "Playfair Display",
+    "category": "serif",
+    "weights": [400, 600, 700, 800, 900],
+    "italics": [400, 700]
+  },
+  {
+    "id": "lora",
+    "name": "Lora",
+    "category": "serif",
+    "weights": [400, 500, 600, 700],
+    "italics": [400, 700]
+  },
+  {
+    "id": "merriweather",
+    "name": "Merriweather",
+    "category": "serif",
+    "weights": [300, 400, 700, 900],
+    "italics": [400, 700]
+  },
+  {
+    "id": "eb-garamond",
+    "name": "EB Garamond",
+    "category": "serif",
+    "weights": [400, 500, 700],
+    "italics": [400, 700]
+  },
+  {
+    "id": "cormorant-garamond",
+    "name": "Cormorant Garamond",
+    "category": "serif",
+    "weights": [300, 400, 500, 600, 700],
+    "italics": [400, 700]
+  },
+  {
+    "id": "libre-baskerville",
+    "name": "Libre Baskerville",
+    "category": "serif",
+    "weights": [400, 700],
+    "italics": [400]
+  },
+  {
+    "id": "crimson-pro",
+    "name": "Crimson Pro",
+    "category": "serif",
+    "weights": [400, 600, 700],
+    "italics": [400, 700]
+  },
+  {
+    "id": "fraunces",
+    "name": "Fraunces",
+    "category": "serif",
+    "weights": [300, 400, 600, 700, 900],
+    "italics": [400, 700]
+  },
+  {
+    "id": "dm-serif-display",
+    "name": "DM Serif Display",
+    "category": "serif",
+    "weights": [400],
+    "italics": [400]
+  },
+  {
+    "id": "bebas-neue",
+    "name": "Bebas Neue",
+    "category": "display",
+    "weights": [400],
+    "italics": []
+  },
+  {
+    "id": "anton",
+    "name": "Anton",
+    "category": "display",
+    "weights": [400],
+    "italics": []
+  },
+  {
+    "id": "archivo-black",
+    "name": "Archivo Black",
+    "category": "display",
+    "weights": [400],
+    "italics": []
+  },
+  {
+    "id": "abril-fatface",
+    "name": "Abril Fatface",
+    "category": "display",
+    "weights": [400],
+    "italics": []
+  },
+  {
+    "id": "alfa-slab-one",
+    "name": "Alfa Slab One",
+    "category": "display",
+    "weights": [400],
+    "italics": []
+  },
+  {
+    "id": "righteous",
+    "name": "Righteous",
+    "category": "display",
+    "weights": [400],
+    "italics": []
+  },
+  {
+    "id": "fredoka",
+    "name": "Fredoka",
+    "category": "display",
+    "weights": [400, 500, 600, 700],
+    "italics": []
+  },
+  {
+    "id": "lobster",
+    "name": "Lobster",
+    "category": "display",
+    "weights": [400],
+    "italics": []
+  },
+  {
+    "id": "bangers",
+    "name": "Bangers",
+    "category": "display",
+    "weights": [400],
+    "italics": []
+  },
+  {
+    "id": "pacifico",
+    "name": "Pacifico",
+    "category": "handwriting",
+    "weights": [400],
+    "italics": []
+  },
+  {
+    "id": "caveat",
+    "name": "Caveat",
+    "category": "handwriting",
+    "weights": [400, 600, 700],
+    "italics": []
+  },
+  {
+    "id": "dancing-script",
+    "name": "Dancing Script",
+    "category": "handwriting",
+    "weights": [400, 600, 700],
+    "italics": []
+  },
+  {
+    "id": "great-vibes",
+    "name": "Great Vibes",
+    "category": "handwriting",
+    "weights": [400],
+    "italics": []
+  },
+  {
+    "id": "satisfy",
+    "name": "Satisfy",
+    "category": "handwriting",
+    "weights": [400],
+    "italics": []
+  },
+  {
+    "id": "sacramento",
+    "name": "Sacramento",
+    "category": "handwriting",
+    "weights": [400],
+    "italics": []
+  },
+  {
+    "id": "permanent-marker",
+    "name": "Permanent Marker",
+    "category": "handwriting",
+    "weights": [400],
+    "italics": []
+  },
+  {
+    "id": "shadows-into-light",
+    "name": "Shadows Into Light",
+    "category": "handwriting",
+    "weights": [400],
+    "italics": []
+  },
+  {
+    "id": "fira-code",
+    "name": "Fira Code",
+    "category": "monospace",
+    "weights": [400, 500, 700],
+    "italics": []
+  },
+  {
+    "id": "jetbrains-mono",
+    "name": "JetBrains Mono",
+    "category": "monospace",
+    "weights": [400, 500, 700],
+    "italics": [400, 700]
+  },
+  {
+    "id": "space-mono",
+    "name": "Space Mono",
+    "category": "monospace",
+    "weights": [400, 700],
+    "italics": [400, 700]
+  }
+]

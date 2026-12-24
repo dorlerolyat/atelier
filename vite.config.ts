@@ -67,7 +67,7 @@ export default defineConfig({
       },
       workbox: {
         // Precache everything the app needs to run offline, including bundled assets.
-        globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff2,json,wasm}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff,json,wasm}'],
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,

@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './generated/fonts.css';
 
 @theme {
   --color-ink-950: #0f0f14;

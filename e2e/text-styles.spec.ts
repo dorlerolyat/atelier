@@ -21,7 +21,7 @@ test('inserts text, changes font family, size, formatting, alignment, and spacin
   await page.getByTitle('Underline').click();
 
   // Open Font Picker and search for Playfair
-  await page.getByRole('button', { name: /system sans/i }).click();
+  await page.getByRole('button', { name: /^inter\b/i }).click();
   await page.getByPlaceholder('Search fonts...').fill('Playfair');
   await page.getByRole('button', { name: /playfair display/i }).click();
 

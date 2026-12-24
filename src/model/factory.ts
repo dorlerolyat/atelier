@@ -6,9 +6,11 @@ import {
   type ImageElement,
   type ShapeElement,
   type ShapeKind,
+  type Size,
   type SvgElement,
   type TextElement,
 } from './doc';
+import { DEFAULT_FONT } from './fonts';
 import type { SizePreset } from './presets';
 
 /** Random id. Uses crypto.randomUUID when available (secure contexts), else a fallback. */
@@ -35,15 +37,15 @@ export function createDoc(preset: Pick<SizePreset, 'name' | 'width' | 'height' |
 const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rectangle', ellipse: 'Ellipse', triangle: 'Triangle' };
 
 /** New shape centered on the page, sized relative to the page. */
-export function createShape(doc: Doc, shape: ShapeKind, fill = '#8b5cf6'): ShapeElement {
-  const size = Math.round(Math.min(doc.width, doc.height) * 0.3);
+export function createShape(area: Size, shape: ShapeKind, fill = '#8b5cf6'): ShapeElement {
+  const size = Math.round(Math.min(area.width, area.height) * 0.3);
   return {
     id: newId(),
     type: 'shape',
     name: SHAPE_NAMES[shape],
     shape,
-    x: Math.round((doc.width - size) / 2),
-    y: Math.round((doc.height - size) / 2),
+    x: Math.round((area.width - size) / 2),
+    y: Math.round((area.height - size) / 2),
     w: size,
     h: size,
     rotation: 0,
@@ -65,25 +67,25 @@ const TEXT_PRESETS: Record<TextPreset, { text: string; scale: number; weight: nu
   body: { text: 'Add a little bit of body text', scale: 0.028, weight: 400 },
 };
 
-export function createText(doc: Doc, preset: TextPreset): TextElement {
+export function createText(area: Size, preset: TextPreset): TextElement {
   const p = TEXT_PRESETS[preset];
-  const fontSize = Math.max(12, Math.round(Math.min(doc.width, doc.height) * p.scale));
-  const w = Math.round(doc.width * 0.7);
+  const fontSize = Math.max(12, Math.round(Math.min(area.width, area.height) * p.scale));
+  const w = Math.round(area.width * 0.7);
   const h = Math.round(fontSize * 1.2);
   return {
     id: newId(),
     type: 'text',
     name: p.text,
     text: p.text,
-    x: Math.round((doc.width - w) / 2),
-    y: Math.round((doc.height - h) / 2),
+    x: Math.round((area.width - w) / 2),
+    y: Math.round((area.height - h) / 2),
     w,
     h,
     rotation: 0,
     opacity: 1,
     locked: false,
     hidden: false,
-    fontFamily: 'system-ui, sans-serif',
+    fontFamily: DEFAULT_FONT,
     fontSize,
     fontWeight: p.weight,
     fontStyle: 'normal',
@@ -96,13 +98,13 @@ export function createText(doc: Doc, preset: TextPreset): TextElement {
 }
 
 export function createImage(
-  doc: Doc,
+  area: Size,
   src: string,
   naturalWidth = 400,
   naturalHeight = 400,
   name = 'Uploaded Image',
 ): ImageElement {
-  const maxDim = Math.round(Math.min(doc.width, doc.height) * 0.5);
+  const maxDim = Math.round(Math.min(area.width, area.height) * 0.5);
   const aspect = naturalWidth / naturalHeight;
   let w = maxDim;
   let h = maxDim;
@@ -117,8 +119,8 @@ export function createImage(
     type: 'image',
     name,
     src,
-    x: Math.round((doc.width - w) / 2),
-    y: Math.round((doc.height - h) / 2),
+    x: Math.round((area.width - w) / 2),
+    y: Math.round((area.height - h) / 2),
     w,
     h,
     rotation: 0,
@@ -137,15 +139,15 @@ export function createImage(
   };
 }
 
-export function createSvg(doc: Doc, svgString: string, name = 'Vector Icon', color = '#8b5cf6'): SvgElement {
-  const size = Math.round(Math.min(doc.width, doc.height) * 0.25);
+export function createSvg(area: Size, svgString: string, name = 'Vector Icon', color = '#8b5cf6'): SvgElement {
+  const size = Math.round(Math.min(area.width, area.height) * 0.25);
   return {
     id: newId(),
     type: 'svg',
     name,
     svgString,
-    x: Math.round((doc.width - size) / 2),
-    y: Math.round((doc.height - size) / 2),
+    x: Math.round((area.width - size) / 2),
+    y: Math.round((area.height - size) / 2),
     w: size,
     h: size,
     rotation: 0,
@@ -204,7 +206,7 @@ export function createDefaultText(x: number, y: number, text = 'Heading Text'): 
     opacity: 1,
     locked: false,
     hidden: false,
-    fontFamily: 'system-ui, sans-serif',
+    fontFamily: DEFAULT_FONT,
     fontSize,
     fontWeight: 700,
     fontStyle: 'normal',

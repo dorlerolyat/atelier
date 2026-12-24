@@ -8,7 +8,7 @@
  */
 import type { Unit } from './presets';
 
-export const DOC_VERSION = 1;
+export const DOC_VERSION = 2;
 
 /** Canvas pixels per inch used to convert print units into page pixels. */
 export const PX_PER_INCH = 96;
@@ -96,7 +96,45 @@ export interface Page {
   background: string;
   width?: number;
   height?: number;
+  /** Set on imported documents: the page is a vertical strip of paper sheets. */
+  flow?: PageFlow;
   elements: Element[];
+}
+
+export interface PageFlow {
+  sheetHeight: number;
+  /** Empty space between two sheets. */
+  gap: number;
+}
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+/** Real size of a page. Pages can override the document size. */
+export function pageSize(doc: Size, page: Pick<Page, 'width' | 'height'>): Size {
+  return { width: page.width ?? doc.width, height: page.height ?? doc.height };
+}
+
+/** Top offset and height of every sheet: one for a normal page, several for a flow. */
+export function pageSheets(
+  doc: Size,
+  page: Pick<Page, 'width' | 'height' | 'flow'>,
+): { top: number; height: number }[] {
+  const { height } = pageSize(doc, page);
+  if (!page.flow) return [{ top: 0, height }];
+  const { sheetHeight, gap } = page.flow;
+  const sheets = [];
+  for (let top = 0; top < height; top += sheetHeight + gap) {
+    sheets.push({ top, height: Math.min(sheetHeight, height - top) });
+  }
+  return sheets;
+}
+
+/** The area new elements are centered in: the page, or the first sheet of a flow. */
+export function insertArea(doc: Size, page: Pick<Page, 'width' | 'height' | 'flow'>): Size {
+  return { width: pageSize(doc, page).width, height: pageSheets(doc, page)[0]!.height };
 }
 
 export interface Doc {

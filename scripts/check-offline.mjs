@@ -60,6 +60,7 @@ const URL_RE = /\bhttps?:\/\/[^\s"'`)<>\\]+/g;
 const violations = [];
 
 for (const file of walk(DIST)) {
+  if (file === join(DIST, 'licenses.txt')) continue; // license texts, never fetched from
   if (file.endsWith('.map') || !TEXT_EXT.has(extname(file))) continue;
   const text = readFileSync(file, 'utf8');
   for (const match of text.matchAll(URL_RE)) {
