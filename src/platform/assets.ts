@@ -1,4 +1,5 @@
 import type { Doc, Element } from '@/model/doc';
+import { loadBrand } from './brand';
 import { db } from './db';
 
 /**
@@ -173,7 +174,7 @@ export async function collectUnusedAssets(): Promise<void> {
     .filter((a) => a.createdAt < cutoff)
     .primaryKeys();
   if (!candidates.length) return;
-  const used = new Set<string>();
+  const used = new Set<string>((await loadBrand()).logos);
   await db.docs.each((doc) => docSrcs(doc).forEach((src) => used.add(src)));
   await db.assets.bulkDelete(candidates.filter((id) => !used.has(assetRef(id))));
 }

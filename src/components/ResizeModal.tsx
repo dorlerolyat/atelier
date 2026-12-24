@@ -1,164 +1,106 @@
 import { useState } from 'react';
 import { activePage, useEditor } from '@/editor/store';
+import { pageSize, toPx } from '@/model/doc';
+import { SIZE_PRESETS, formatSize } from '@/model/presets';
+import { Dialog } from './Dialog';
+import { choiceTile, panelHeading, primaryButton, quietButton, textField } from './styles';
 
-interface ResizeModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-}
+const MAX = 10000;
 
-interface PresetSize {
-  id: string;
-  name: string;
-  icon: string;
-  w: number;
-  h: number;
-}
-
-const PRESET_SIZES: PresetSize[] = [
-  { id: 'doc', name: 'Doc Page', icon: '📄', w: 810, h: 1080 },
-  { id: 'poster', name: 'Poster', icon: '🖼️', w: 1080, h: 1620 },
-  { id: 'post', name: 'Instagram Post', icon: '📱', w: 1080, h: 1080 },
-  { id: 'story', name: 'Instagram Story', icon: '📱', w: 1080, h: 1920 },
-  { id: 'presentation', name: 'Presentation Slide', icon: '🖥️', w: 1920, h: 1080 },
-  { id: 'flyer', name: 'Print Flyer (8.5×11")', icon: '🖨️', w: 816, h: 1056 },
-];
-
-export function ResizeModal({ isOpen, onClose }: ResizeModalProps) {
-  const pageId = useEditor((s) => s.activePageId);
-  // Remount per open/page so the inputs always start from the current page size.
-  return isOpen ? <ResizeDialog key={pageId} onClose={onClose} /> : null;
-}
-
-function ResizeDialog({ onClose }: Pick<ResizeModalProps, 'onClose'>) {
-  const doc = useEditor((s) => s.doc);
-  const page = useEditor(activePage);
+export function ResizeModal({ onClose }: { onClose: () => void }) {
+  const doc = useEditor((s) => s.doc)!;
+  const page = useEditor(activePage)!;
   const resizePage = useEditor((s) => s.resizePage);
+  const current = pageSize(doc, page);
+  // Kept as text, so a field can be empty while someone types.
+  const [width, setWidth] = useState(String(current.width));
+  const [height, setHeight] = useState(String(current.height));
+  const [all, setAll] = useState(true);
 
-  const [width, setWidth] = useState<number>(page?.width ?? doc?.width ?? 1080);
-  const [height, setHeight] = useState<number>(page?.height ?? doc?.height ?? 1080);
-  const [applyToAll, setApplyToAll] = useState<boolean>(true);
-
-  if (!doc || !page) return null;
-
-  const handleApply = () => {
-    if (width > 0 && height > 0) {
-      resizePage(page.id, width, height, applyToAll);
-      onClose();
-    }
-  };
-
-  const handleSelectPreset = (preset: PresetSize) => {
-    setWidth(preset.w);
-    setHeight(preset.h);
-  };
+  const [w, h] = [Math.round(Number(width)), Math.round(Number(height))];
+  const valid = w >= 1 && h >= 1 && w <= MAX && h <= MAX;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 select-none">
-      <div className="w-full max-w-md rounded-2xl border border-ink-700 bg-ink-900 p-6 shadow-2xl space-y-5">
-        <div className="flex items-center justify-between border-b border-ink-800 pb-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">📐</span>
-            <h2 className="text-lg font-bold text-white">Resize Page & Canvas</h2>
-          </div>
-          <button type="button" onClick={onClose} className="text-ink-400 hover:text-white text-base">
-            ✕
-          </button>
+    <Dialog title="Resize the page" onClose={onClose} className="w-full max-w-lg">
+      <form
+        className="space-y-5 text-xs"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!valid) return;
+          resizePage(page.id, w, h, all);
+          onClose();
+        }}
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <label className="space-y-1 text-ink-300">
+            <span>Width in pixels</span>
+            <input
+              type="number"
+              min={1}
+              max={MAX}
+              value={width}
+              onChange={(e) => setWidth(e.target.value)}
+              className={textField}
+            />
+          </label>
+          <label className="space-y-1 text-ink-300">
+            <span>Height in pixels</span>
+            <input
+              type="number"
+              min={1}
+              max={MAX}
+              value={height}
+              onChange={(e) => setHeight(e.target.value)}
+              className={textField}
+            />
+          </label>
         </div>
 
-        {/* Custom Width & Height Inputs */}
         <div>
-          <label className="text-xs font-semibold uppercase tracking-wider text-ink-500 block mb-2">
-            Custom Dimensions (Pixels)
-          </label>
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div>
-              <span className="text-ink-400 block mb-1 font-medium">Width (px)</span>
-              <input
-                type="number"
-                min="100"
-                max="10000"
-                value={width}
-                onChange={(e) => setWidth(Math.max(1, parseInt(e.target.value) || 1))}
-                className="w-full rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm text-white focus:border-brand-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <span className="text-ink-400 block mb-1 font-medium">Height (px)</span>
-              <input
-                type="number"
-                min="100"
-                max="10000"
-                value={height}
-                onChange={(e) => setHeight(Math.max(1, parseInt(e.target.value) || 1))}
-                className="w-full rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm text-white focus:border-brand-500 focus:outline-none"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Quick Size Presets */}
-        <div>
-          <label className="text-xs font-semibold uppercase tracking-wider text-ink-500 block mb-2">
-            Quick Size Presets
-          </label>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            {PRESET_SIZES.map((p) => {
-              const isSelected = width === p.w && height === p.h;
+          <h3 className={panelHeading}>Common sizes</h3>
+          <div className="grid grid-cols-3 gap-2">
+            {SIZE_PRESETS.map((p) => {
+              const [pw, ph] = [Math.round(toPx(p.width, p.unit)), Math.round(toPx(p.height, p.unit))];
               return (
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() => handleSelectPreset(p)}
-                  className={`flex items-center gap-2 rounded-xl border p-2 text-left transition ${
-                    isSelected
-                      ? 'border-brand-500 bg-brand-600/20 text-white'
-                      : 'border-ink-800 bg-ink-950 text-ink-300 hover:border-ink-700 hover:text-white'
-                  }`}
+                  aria-pressed={w === pw && h === ph}
+                  onClick={() => {
+                    setWidth(String(pw));
+                    setHeight(String(ph));
+                  }}
+                  className={`${choiceTile} text-left`}
                 >
-                  <span className="text-lg">{p.icon}</span>
-                  <div className="truncate">
-                    <div className="font-bold truncate">{p.name}</div>
-                    <div className="text-[10px] text-ink-500">
-                      {p.w} × {p.h} px
-                    </div>
-                  </div>
+                  <span className="block truncate font-semibold">{p.name}</span>
+                  <span className="text-[11px] text-ink-400">{formatSize(p)}</span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Scope Checkbox */}
         {doc.pages.length > 1 && (
-          <label className="flex items-center gap-2 text-xs text-ink-300 cursor-pointer border-t border-ink-800 pt-3">
+          <label className="flex cursor-pointer items-center gap-2 text-ink-200">
             <input
               type="checkbox"
-              checked={applyToAll}
-              onChange={(e) => setApplyToAll(e.target.checked)}
-              className="rounded border-ink-700 bg-ink-950 accent-brand-500"
+              checked={all}
+              onChange={(e) => setAll(e.target.checked)}
+              className="accent-brand-500"
             />
-            <span>Apply resize to all pages ({doc.pages.length})</span>
+            Resize all {doc.pages.length} pages
           </label>
         )}
 
-        {/* Action Buttons */}
-        <div className="flex items-center justify-end gap-3 border-t border-ink-800 pt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg px-4 py-2 text-xs font-medium text-ink-400 hover:text-white"
-          >
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className={quietButton}>
             Cancel
           </button>
-          <button
-            type="button"
-            onClick={handleApply}
-            className="rounded-lg bg-brand-600 px-5 py-2 text-xs font-semibold text-white shadow-lg transition hover:bg-brand-500"
-          >
-            Apply Resize
+          <button type="submit" disabled={!valid} className={primaryButton}>
+            Resize
           </button>
         </div>
-      </div>
-    </div>
+      </form>
+    </Dialog>
   );
 }

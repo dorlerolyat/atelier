@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Badge } from '@/components/Badge';
 import { PresetCard } from '@/components/PresetCard';
 import { useEditor } from '@/editor/store';
@@ -6,23 +7,39 @@ import { SIZE_PRESETS, type SizePreset } from '@/model/presets';
 import { useOnline, useServiceWorker, useStorageStatus } from '@/platform/hooks';
 import { formatBytes } from '@/platform/storage';
 import { RecentDesigns } from '@/components/RecentDesigns';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { Notices } from '@/components/Notices';
+import { TemplateGallery } from '@/components/TemplateGallery';
+import { openTemplate } from '@/editor/templates';
+import { loadBrand } from '@/platform/brand';
+import { notifyError } from '@/platform/notify';
 import { Editor } from './Editor';
 
 export function App() {
-  const online = useOnline();
+  // Lives here so coming back from the editor doesn't start over.
   const sw = useServiceWorker();
-  const { persist, usage } = useStorageStatus();
   const doc = useEditor((s) => s.doc);
   const openDoc = useEditor((s) => s.openDoc);
 
-  const handleSelectPreset = (preset: SizePreset) => {
-    const newDocument = createDoc(preset);
-    openDoc(newDocument);
-  };
+  useEffect(() => void loadBrand().catch((err) => console.warn('Brand kit skipped:', err)), []);
 
-  if (doc) {
-    return <Editor />;
-  }
+  return (
+    <>
+      {doc ? <Editor /> : <Home sw={sw} onSelectPreset={(preset) => openDoc(createDoc(preset))} />}
+      <Notices />
+      <ConfirmDialog />
+    </>
+  );
+}
+
+interface HomeProps {
+  sw: ReturnType<typeof useServiceWorker>;
+  onSelectPreset: (preset: SizePreset) => void;
+}
+
+function Home({ sw, onSelectPreset }: HomeProps) {
+  const online = useOnline();
+  const { persist, usage } = useStorageStatus();
 
   return (
     <div className="flex min-h-full flex-col">
@@ -39,15 +56,13 @@ export function App() {
           ) : (
             <Badge tone="muted">Preparing offline…</Badge>
           )}
-          <Badge tone={online ? 'muted' : 'ok'}>{online ? 'Online' : 'Offline'}</Badge>
-          {persist === 'persisted' && (
-            <Badge tone="ok" title="The browser won't evict your designs.">
-              Storage persisted
-            </Badge>
-          )}
+          {!online && <Badge tone="muted">No internet, no problem</Badge>}
           {persist === 'best-effort' && (
-            <Badge tone="warn" title="The browser may clear designs under storage pressure. Export backups.">
-              Storage not persisted
+            <Badge
+              tone="warn"
+              title="If this device runs very low on space, the browser may delete designs. Save copies of the important ones."
+            >
+              Save copies of important designs
             </Badge>
           )}
         </div>
@@ -65,26 +80,35 @@ export function App() {
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-10">
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">What will you design today?</h1>
-        <p className="mt-2 text-ink-300">Pick a size to start. Everything stays on this device.</p>
-
-        <section className="mt-8">
-          <h2 className="mb-4 text-sm font-semibold tracking-wide text-ink-500 uppercase">Create a design</h2>
+      <main className="mx-auto w-full max-w-6xl flex-1 space-y-12 px-6 py-10">
+        <section>
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">What will you design today?</h1>
+          <p className="mb-6 mt-2 text-ink-300">Pick a size to start. Everything stays on this device.</p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
             {SIZE_PRESETS.map((p) => (
-              <PresetCard key={p.id} preset={p} onSelect={handleSelectPreset} />
+              <PresetCard key={p.id} preset={p} onSelect={onSelectPreset} />
             ))}
           </div>
         </section>
 
-        <section className="mt-12">
-          <RecentDesigns />
+        <RecentDesigns />
+
+        <section>
+          <h2 className="mb-4 text-lg font-semibold">Start from a template</h2>
+          <TemplateGallery
+            className="columns-2 gap-4 sm:columns-3 lg:columns-5"
+            onPick={(t) => void openTemplate(t).catch(notifyError)}
+          />
         </section>
       </main>
 
-      <footer className="flex justify-between border-t border-ink-800 px-6 py-3 text-xs text-ink-500">
-        <span>Atelier · AGPL-3.0 · No accounts, no cloud, no telemetry.</span>
+      <footer className="flex justify-between border-t border-ink-800 px-6 py-3 text-xs text-ink-400">
+        <span>
+          Free and open source (AGPL-3.0). No accounts, no cloud, no tracking.{' '}
+          <a href="/licenses.txt" className="underline hover:text-white">
+            Licenses
+          </a>
+        </span>
         {usage && (
           <span>
             {formatBytes(usage.usedBytes)} used of {formatBytes(usage.quotaBytes)}

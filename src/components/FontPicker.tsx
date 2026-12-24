@@ -1,9 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { CURATED_FONTS, ensureFontLoaded, type FontCategory, type FontMeta } from '@/model/fonts';
+import { useBrand } from '@/platform/brand';
 
 interface FontPickerProps {
   value: string;
   onChange: (fontFamily: string) => void;
+  align?: 'left' | 'right';
 }
 
 const CATEGORIES: { id: FontCategory | 'all'; label: string }[] = [
@@ -15,7 +18,7 @@ const CATEGORIES: { id: FontCategory | 'all'; label: string }[] = [
   { id: 'monospace', label: 'Mono' },
 ];
 
-export function FontPicker({ value, onChange }: FontPickerProps) {
+export function FontPicker({ value, onChange, align = 'left' }: FontPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<FontCategory | 'all'>('all');
@@ -23,7 +26,11 @@ export function FontPicker({ value, onChange }: FontPickerProps) {
 
   const currentFont = CURATED_FONTS.find((f) => f.family === value || f.name === value) ?? CURATED_FONTS[0]!;
 
-  const filtered = CURATED_FONTS.filter((f) => {
+  const { headingFont, bodyFont } = useBrand();
+  const brandFonts = [headingFont, bodyFont];
+  // Brand fonts come first.
+  const ordered = [...CURATED_FONTS].sort((a, b) => +brandFonts.includes(b.family) - +brandFonts.includes(a.family));
+  const filtered = ordered.filter((f) => {
     const matchesSearch = f.name.toLowerCase().includes(search.toLowerCase());
     const matchesCat = category === 'all' || f.category === category;
     return matchesSearch && matchesCat;
@@ -55,11 +62,15 @@ export function FontPicker({ value, onChange }: FontPickerProps) {
         <span className="truncate" style={{ fontFamily: currentFont.family }}>
           {currentFont.name}
         </span>
-        <span className="text-[10px] text-ink-400">▼</span>
+        <ChevronDown size={14} className="text-ink-400" />
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 top-full z-50 mt-1 w-64 rounded-lg border border-ink-700 bg-ink-900 p-2 shadow-xl ring-1 ring-black/5">
+        <div
+          className={`absolute top-full z-50 mt-1 w-64 rounded-lg border border-ink-700 bg-ink-900 p-2 shadow-xl ${
+            align === 'left' ? 'left-0' : 'right-0'
+          }`}
+        >
           {/* Search bar */}
           <input
             type="text"
@@ -105,7 +116,9 @@ export function FontPicker({ value, onChange }: FontPickerProps) {
                   <span style={{ fontFamily: font.family }} className="text-sm">
                     {font.name}
                   </span>
-                  <span className="text-[10px] text-ink-500 capitalize">{font.category}</span>
+                  <span className="text-[10px] capitalize text-ink-400">
+                    {brandFonts.includes(font.family) ? 'Brand' : font.category}
+                  </span>
                 </button>
               ))
             )}

@@ -136,6 +136,10 @@ export interface SvgElement extends BaseElement {
   type: 'svg';
   svgString: string;
   fill: string;
+  /** Painted behind the drawing, across its whole box. */
+  background?: string | null;
+  /** What a QR code says. The drawing is made from it. */
+  qr?: string;
   stroke: string | null;
   strokeWidth: number;
 }

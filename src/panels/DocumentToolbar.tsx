@@ -1,3 +1,5 @@
+import { ChevronLeft, ChevronRight, FileText } from 'lucide-react';
+import { iconButton } from '@/components/styles';
 import { useEditor } from '@/editor/store';
 import type { DocumentElement } from '@/model/doc';
 
@@ -24,41 +26,30 @@ export function DocumentToolbar({ element }: DocumentToolbarProps) {
   };
 
   return (
-    <div className="flex items-center gap-2 text-xs select-none">
-      {/* File Name Pill */}
-      <div className="flex items-center gap-1.5 rounded-md bg-ink-800 px-2.5 py-1 text-ink-200 font-semibold truncate max-w-[200px]">
-        <span>📄</span>
-        <span className="truncate">{element.fileName}</span>
-      </div>
-
-      <div className="h-4 w-px bg-ink-800" />
-
-      {/* Internal Page Turning Controls */}
-      <div className="flex items-center gap-1 rounded-md border border-ink-800 bg-ink-950 p-0.5">
-        <button
-          type="button"
-          disabled={currentIdx <= 0}
-          onClick={handlePrevPage}
-          className="rounded px-2 py-0.5 font-bold text-white transition hover:bg-ink-800 disabled:opacity-30"
-          title="Previous Page in Document"
-        >
-          ←
-        </button>
-
-        <span className="px-2 text-[11px] font-bold text-brand-300">
-          Doc Page {currentIdx + 1} of {totalPages}
-        </span>
-
-        <button
-          type="button"
-          disabled={currentIdx >= totalPages - 1}
-          onClick={handleNextPage}
-          className="rounded px-2 py-0.5 font-bold text-white transition hover:bg-ink-800 disabled:opacity-30"
-          title="Next Page in Document"
-        >
-          →
-        </button>
-      </div>
+    <div className="flex select-none items-center gap-1">
+      <FileText size={15} className="text-ink-400" />
+      <span className="mr-3 max-w-48 truncate text-ink-200">{element.fileName}</span>
+      <button
+        type="button"
+        disabled={currentIdx <= 0}
+        onClick={handlePrevPage}
+        className={iconButton}
+        title="Previous page of the document"
+      >
+        <ChevronLeft size={16} />
+      </button>
+      <span className="tabular-nums text-ink-200">
+        {currentIdx + 1} of {totalPages}
+      </span>
+      <button
+        type="button"
+        disabled={currentIdx >= totalPages - 1}
+        onClick={handleNextPage}
+        className={iconButton}
+        title="Next page of the document"
+      >
+        <ChevronRight size={16} />
+      </button>
     </div>
   );
 }

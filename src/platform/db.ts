@@ -4,9 +4,15 @@ import { newId } from '@/model/factory';
 import { migrateDoc } from '@/model/migrate';
 import type { Asset } from './assets';
 
+interface Setting {
+  key: string;
+  value: unknown;
+}
+
 export class AtelierDatabase extends Dexie {
   docs!: EntityTable<Doc, 'id'>;
   assets!: EntityTable<Asset, 'id'>;
+  settings!: EntityTable<Setting, 'key'>;
 
   constructor() {
     super('AtelierDatabase');
@@ -16,6 +22,11 @@ export class AtelierDatabase extends Dexie {
     this.version(2).stores({
       docs: 'id, title, updatedAt, createdAt',
       assets: 'id, inLibrary, createdAt',
+    });
+    this.version(3).stores({
+      docs: 'id, title, updatedAt, createdAt',
+      assets: 'id, inLibrary, createdAt',
+      settings: 'key',
     });
   }
 }

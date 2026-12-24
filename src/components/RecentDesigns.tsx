@@ -1,9 +1,14 @@
 import { useEffect, useState, useRef } from 'react';
+import { Copy, Download, FolderOpen, Trash2 } from 'lucide-react';
 import type { Doc } from '@/model/doc';
 import { useEditor } from '@/editor/store';
 import { externalizeImages } from '@/platform/assets';
 import { deleteDocFromDB, duplicateDocInDB, listDocsFromDB, saveDocToDB, withFreeId } from '@/platform/db';
 import { downloadAtelierFile, parseAtelierFile } from '@/platform/fileIO';
+import { notifyError } from '@/platform/notify';
+import { askConfirm } from './confirm';
+import { PageThumb } from './PageThumb';
+import { iconButton, quietButton } from './styles';
 
 function formatRelativeTime(timestamp: number, now: number): string {
   const diffMs = now - timestamp;
@@ -12,169 +17,132 @@ function formatRelativeTime(timestamp: number, now: number): string {
   const diffDays = Math.floor(diffHours / 24);
 
   if (diffMins < 1) return 'Just now';
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
+  if (diffMins < 60) return `${diffMins} min ago`;
+  if (diffHours < 24) return diffHours === 1 ? '1 hour ago' : `${diffHours} hours ago`;
   if (diffDays === 1) return 'Yesterday';
-  return `${diffDays}d ago`;
+  return `${diffDays} days ago`;
 }
 
+/** How many designs are listed before asking for the rest. */
+const SHOWN = 10;
+
 export function RecentDesigns() {
-  const [docs, setDocs] = useState<Doc[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [docs, setDocs] = useState<Doc[] | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const openDoc = useEditor((s) => s.openDoc);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    let active = true;
-    void listDocsFromDB().then((list) => {
-      if (active) {
-        setDocs(list);
-        setLoading(false);
-        setNow(Date.now());
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const refreshList = async () => {
-    setLoading(true);
-    const list = await listDocsFromDB();
-    setDocs(list);
-    setLoading(false);
+  const refresh = async () => {
+    setDocs(await listDocsFromDB());
     setNow(Date.now());
   };
 
-  const handleOpen = async (doc: Doc) => {
-    openDoc(await externalizeImages(doc));
+  useEffect(() => {
+    let live = true;
+    void listDocsFromDB().then((list) => live && setDocs(list));
+    return () => void (live = false);
+  }, []);
+
+  const open = (doc: Doc) => void externalizeImages(doc).then(openDoc, notifyError);
+
+  const remove = async (doc: Doc) => {
+    const yes = await askConfirm({
+      title: 'Delete this design?',
+      body: `“${doc.title}” will be deleted from this device. This can't be undone.`,
+      action: 'Delete',
+    });
+    if (!yes) return;
+    await deleteDocFromDB(doc.id);
+    await refresh();
   };
 
-  const handleDuplicate = async (doc: Doc) => {
-    await duplicateDocInDB(doc.id);
-    await refreshList();
-  };
-
-  const handleDelete = async (doc: Doc) => {
-    if (confirm(`Are you sure you want to delete "${doc.title}"?`)) {
-      await deleteDocFromDB(doc.id);
-      await refreshList();
-    }
-  };
-
-  const handleExport = (doc: Doc) => {
-    void downloadAtelierFile(doc);
-  };
-
-  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const importFile = async (file: File | undefined) => {
     if (!file) return;
-
     try {
-      const importedDoc = await withFreeId(await parseAtelierFile(file));
-      await saveDocToDB(importedDoc);
-      openDoc(importedDoc);
+      const doc = await withFreeId(await parseAtelierFile(file));
+      await saveDocToDB(doc);
+      openDoc(doc);
     } catch (err) {
-      alert(`Failed to import file: ${(err as Error).message}`);
+      notifyError(err);
     }
   };
 
   return (
-    <div className="space-y-4">
-      {/* Hidden File Input for Import */}
+    <section>
       <input
         ref={fileInputRef}
         type="file"
         accept=".atelier,.json,application/x-atelier"
-        onChange={handleImportFile}
+        onChange={(e) => {
+          void importFile(e.target.files?.[0]);
+          e.target.value = '';
+        }}
         className="hidden"
       />
-
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold tracking-wide text-ink-500 uppercase">Recent designs ({docs.length})</h2>
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="rounded border border-ink-700 bg-ink-900 px-3 py-1 text-xs font-medium text-ink-300 hover:border-brand-500 hover:text-white transition"
-        >
-          📂 Import .atelier file
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="text-lg font-semibold">Your designs</h2>
+        <button type="button" onClick={() => fileInputRef.current?.click()} className={quietButton}>
+          <FolderOpen size={14} /> Open an .atelier file
         </button>
       </div>
 
-      {loading ? (
-        <div className="rounded-xl border border-dashed border-ink-800 p-8 text-center text-xs text-ink-500">
-          Loading saved designs…
-        </div>
-      ) : docs.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-ink-700 p-10 text-center text-ink-500">
-          No saved designs yet. Pick a preset above to create your first design!
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-          {docs.map((d) => (
-            <div
-              key={d.id}
-              className="group flex flex-col justify-between rounded-xl bg-ink-900 p-4 text-left ring-1 ring-ink-800 transition hover:ring-brand-500/60"
+      {docs?.length === 0 && (
+        <p className="rounded-xl border border-dashed border-ink-700 p-8 text-center text-sm text-ink-300">
+          Designs you make are saved here, on this device.
+        </p>
+      )}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-5">
+        {docs?.slice(0, showAll ? undefined : SHOWN).map((d) => (
+          <article key={d.id} className="group relative">
+            <button
+              type="button"
+              aria-label={`Open ${d.title}`}
+              onClick={() => open(d)}
+              className="flex aspect-[4/3] w-full items-center justify-center rounded-xl bg-ink-900 p-3 ring-1 ring-ink-800 transition hover:ring-brand-500"
             >
-              <div className="cursor-pointer" onClick={() => void handleOpen(d)}>
-                <div className="mb-3 flex aspect-video items-center justify-center rounded-lg bg-ink-950 p-2 ring-1 ring-ink-800 transition group-hover:scale-[1.02]">
-                  <div
-                    className="size-full rounded-sm shadow-inner flex items-center justify-center text-[10px] text-ink-500"
-                    style={{ backgroundColor: d.pages[0]?.background || '#ffffff' }}
-                  >
-                    {d.pages[0]?.elements.length || 0} elements
-                  </div>
-                </div>
-                <h3 className="truncate font-semibold text-white text-sm group-hover:text-brand-300">{d.title}</h3>
-                <div className="mt-1 flex items-center justify-between text-xs text-ink-500">
-                  <span>
-                    {d.width} × {d.height} {d.unit}
-                  </span>
-                  <span>{formatRelativeTime(d.updatedAt, now)}</span>
-                </div>
+              {d.pages[0] && (
+                <PageThumb doc={d} page={d.pages[0]} className="max-h-full min-h-0 max-w-full shadow-lg" />
+              )}
+            </button>
+            <div className="mt-2 flex items-start gap-1">
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate text-sm font-medium">{d.title}</h3>
+                <p className="truncate text-xs text-ink-400">
+                  {formatRelativeTime(d.updatedAt, now)}
+                  {d.pages.length > 1 && ` · ${d.pages.length} pages`}
+                </p>
               </div>
-
-              {/* Action Toolbar */}
-              <div className="mt-4 flex items-center justify-between border-t border-ink-800 pt-3 text-xs">
+              <div className="flex opacity-0 transition focus-within:opacity-100 group-hover:opacity-100">
                 <button
                   type="button"
-                  onClick={() => void handleOpen(d)}
-                  className="font-medium text-brand-400 hover:text-brand-300"
+                  onClick={() => void duplicateDocInDB(d.id).then(refresh)}
+                  className={iconButton}
+                  title="Duplicate"
                 >
-                  Edit
+                  <Copy size={14} />
                 </button>
-                <div className="flex items-center gap-2 text-ink-400">
-                  <button
-                    type="button"
-                    onClick={() => void handleDuplicate(d)}
-                    className="hover:text-white"
-                    title="Duplicate"
-                  >
-                    📋
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleExport(d)}
-                    className="hover:text-white"
-                    title="Export .atelier file"
-                  >
-                    💾
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDelete(d)}
-                    className="hover:text-red-400"
-                    title="Delete design"
-                  >
-                    🗑️
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => void downloadAtelierFile(d).catch(notifyError)}
+                  className={iconButton}
+                  title="Save a copy to a file"
+                >
+                  <Download size={14} />
+                </button>
+                <button type="button" onClick={() => void remove(d)} className={iconButton} title="Delete">
+                  <Trash2 size={14} />
+                </button>
               </div>
             </div>
-          ))}
-        </div>
+          </article>
+        ))}
+      </div>
+      {docs && docs.length > SHOWN && !showAll && (
+        <button type="button" onClick={() => setShowAll(true)} className={`${quietButton} mt-5`}>
+          Show all {docs.length} designs
+        </button>
       )}
-    </div>
+    </section>
   );
 }

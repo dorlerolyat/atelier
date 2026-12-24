@@ -1,202 +1,164 @@
 import { useState } from 'react';
 import { controllerRef } from '@/editor/CanvasController';
 import { activePage, useEditor } from '@/editor/store';
-import { runExport, type ExportFormat, type ExportOptions } from '@/platform/export';
+import { pageSize } from '@/model/doc';
+import { runExport, type ExportFormat } from '@/platform/export';
+import { notifyError } from '@/platform/notify';
+import { Dialog } from './Dialog';
+import { Slider } from './Popover';
+import { choiceTile, panelHeading, primaryButton, quietButton } from './styles';
 
-interface ExportModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-}
+const FORMATS: Record<ExportFormat, string> = {
+  png: 'Sharp picture. Can be see-through.',
+  jpg: 'Small picture, good for photos.',
+  svg: 'Scales to any size, for other design apps.',
+  pdf: 'For printing and sharing. Text stays text.',
+};
 
-export function ExportModal({ isOpen, onClose }: ExportModalProps) {
-  const doc = useEditor((s) => s.doc);
-  const page = useEditor(activePage);
+const check = 'flex cursor-pointer items-center gap-2 text-ink-200';
 
+export function ExportModal({ onClose }: { onClose: () => void }) {
+  const doc = useEditor((s) => s.doc)!;
+  const page = useEditor(activePage)!;
   const [format, setFormat] = useState<ExportFormat>('png');
-  const [scale, setScale] = useState<number>(2);
-  const [transparent, setTransparent] = useState<boolean>(false);
-  const [jpgQuality, setJpgQuality] = useState<number>(0.92);
-  const [includeBleed, setIncludeBleed] = useState<boolean>(false);
+  const [scale, setScale] = useState(2);
+  const [transparent, setTransparent] = useState(false);
+  const [jpgQuality, setJpgQuality] = useState(0.92);
+  const [includeBleed, setIncludeBleed] = useState(false);
   const [pageScope, setPageScope] = useState<'current' | 'all'>('current');
-  const [exporting, setExporting] = useState<boolean>(false);
+  const [exporting, setExporting] = useState(false);
+  const { width, height } = pageSize(doc, page);
 
-  if (!isOpen || !doc || !page) return null;
-
-  const handleExport = async () => {
+  const start = async () => {
     if (!controllerRef.current) return;
     setExporting(true);
     try {
-      const options: ExportOptions = {
+      await runExport(doc, controllerRef.current, {
         format,
-        scale,
+        // In a PDF this only affects pictures: 3× is about 300 dots per inch.
+        scale: format === 'pdf' ? 3 : scale,
         transparent,
         jpgQuality,
         includeBleed,
         pageScope,
         currentPageId: page.id,
-      };
-      await runExport(doc, controllerRef.current, options);
+      });
       onClose();
     } catch (err) {
-      alert(`Export failed: ${(err as Error).message}`);
-    } finally {
+      notifyError(err);
       setExporting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md rounded-2xl border border-ink-700 bg-ink-900 p-6 shadow-2xl space-y-5">
-        <div className="flex items-center justify-between border-b border-ink-800 pb-3">
-          <h2 className="text-lg font-bold text-white">Export Design</h2>
-          <button type="button" onClick={onClose} className="text-ink-400 hover:text-white text-base">
-            ✕
-          </button>
-        </div>
-
-        {/* Format Selection Tabs */}
+    <Dialog title="Export" onClose={onClose}>
+      <div className="space-y-5 text-xs">
         <div>
-          <label className="text-xs font-semibold uppercase tracking-wider text-ink-500 block mb-2">File Format</label>
-          <div className="grid grid-cols-4 gap-1.5 rounded-lg border border-ink-800 bg-ink-950 p-1 text-xs">
-            {(['png', 'jpg', 'svg', 'pdf'] as ExportFormat[]).map((f) => (
+          <div className="grid grid-cols-4 gap-2">
+            {(Object.keys(FORMATS) as ExportFormat[]).map((f) => (
               <button
                 key={f}
                 type="button"
+                aria-pressed={format === f}
                 onClick={() => setFormat(f)}
-                className={`rounded-md py-1.5 font-bold uppercase transition ${
-                  format === f ? 'bg-brand-600 text-white' : 'text-ink-400 hover:text-white'
-                }`}
+                className={`${choiceTile} py-2.5 text-sm font-semibold uppercase`}
               >
                 {f}
               </button>
             ))}
           </div>
+          <p className="mt-2 text-ink-300">{FORMATS[format]}</p>
         </div>
 
-        {/* Resolution / Scale */}
-        {(format === 'png' || format === 'jpg' || format === 'pdf') && (
+        {(format === 'png' || format === 'jpg') && (
           <div>
-            <label className="text-xs font-semibold uppercase tracking-wider text-ink-500 block mb-2">
-              Quality / Resolution
-            </label>
-            <div className="grid grid-cols-3 gap-2 text-xs">
-              {[
-                { label: '1x (Standard)', val: 1 },
-                { label: '2x (HD)', val: 2 },
-                { label: '3x (300 DPI)', val: 3 },
-              ].map((s) => (
+            <h3 className={panelHeading}>Size</h3>
+            <div className="grid grid-cols-4 gap-2">
+              {[1, 2, 3, 4].map((s) => (
                 <button
-                  key={s.val}
+                  key={s}
                   type="button"
-                  onClick={() => setScale(s.val)}
-                  className={`rounded-lg border px-2 py-2 text-center font-medium transition ${
-                    scale === s.val
-                      ? 'border-brand-500 bg-brand-600/20 text-brand-300'
-                      : 'border-ink-800 bg-ink-950 text-ink-400 hover:border-ink-700'
-                  }`}
+                  aria-pressed={scale === s}
+                  onClick={() => setScale(s)}
+                  className={choiceTile}
                 >
-                  {s.label}
+                  <span className="block font-semibold">{s}×</span>
+                  <span className="text-[11px] tabular-nums text-ink-400">
+                    {width * s} × {height * s}
+                  </span>
                 </button>
               ))}
             </div>
           </div>
         )}
 
-        {/* Format Specific Options */}
         {format === 'png' && (
-          <label className="flex items-center gap-2 text-xs text-ink-300 cursor-pointer">
+          <label className={check}>
             <input
               type="checkbox"
               checked={transparent}
               onChange={(e) => setTransparent(e.target.checked)}
-              className="rounded border-ink-700 bg-ink-950 accent-brand-500"
+              className="accent-brand-500"
             />
-            <span>Transparent Background</span>
+            Transparent background
           </label>
         )}
-
         {format === 'jpg' && (
-          <div className="space-y-1">
-            <div className="flex justify-between text-xs text-ink-400">
-              <span>JPG Quality</span>
-              <span>{Math.round(jpgQuality * 100)}%</span>
-            </div>
-            <input
-              type="range"
-              min="0.5"
-              max="1.0"
-              step="0.05"
-              value={jpgQuality}
-              onChange={(e) => setJpgQuality(parseFloat(e.target.value))}
-              className="w-full accent-brand-500 cursor-pointer"
-            />
-          </div>
+          <Slider
+            label="JPG quality"
+            value={jpgQuality}
+            min={0.5}
+            max={1}
+            step={0.05}
+            format={(v) => `${Math.round(v * 100)}%`}
+            onChange={setJpgQuality}
+          />
         )}
-
         {format === 'pdf' && (
-          <label className="flex items-center gap-2 text-xs text-ink-300 cursor-pointer">
+          <label className={check}>
             <input
               type="checkbox"
               checked={includeBleed}
               onChange={(e) => setIncludeBleed(e.target.checked)}
-              className="rounded border-ink-700 bg-ink-950 accent-brand-500"
+              className="accent-brand-500"
             />
-            <span>Add bleed and crop marks (for print shops)</span>
+            Add bleed and crop marks (for print shops)
           </label>
         )}
 
-        {/* Page Scope Selection */}
         {doc.pages.length > 1 && (
           <div>
-            <label className="text-xs font-semibold uppercase tracking-wider text-ink-500 block mb-2">
-              Pages to Export
-            </label>
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <h3 className={panelHeading}>Pages</h3>
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                aria-pressed={pageScope === 'current'}
                 onClick={() => setPageScope('current')}
-                className={`rounded-lg border p-2 text-center font-medium transition ${
-                  pageScope === 'current'
-                    ? 'border-brand-500 bg-brand-600/20 text-brand-300'
-                    : 'border-ink-800 bg-ink-950 text-ink-400 hover:border-ink-700'
-                }`}
+                className={choiceTile}
               >
-                Current Page Only
+                This page
               </button>
               <button
                 type="button"
+                aria-pressed={pageScope === 'all'}
                 onClick={() => setPageScope('all')}
-                className={`rounded-lg border p-2 text-center font-medium transition ${
-                  pageScope === 'all'
-                    ? 'border-brand-500 bg-brand-600/20 text-brand-300'
-                    : 'border-ink-800 bg-ink-950 text-ink-400 hover:border-ink-700'
-                }`}
+                className={choiceTile}
               >
-                All Pages ({doc.pages.length})
+                All {doc.pages.length} pages
               </button>
             </div>
           </div>
         )}
 
-        {/* Action Buttons */}
-        <div className="flex items-center justify-end gap-3 border-t border-ink-800 pt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg px-4 py-2 text-xs font-medium text-ink-400 hover:text-white"
-          >
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className={quietButton}>
             Cancel
           </button>
-          <button
-            type="button"
-            disabled={exporting}
-            onClick={() => void handleExport()}
-            className="flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2 text-xs font-semibold text-white shadow-lg transition hover:bg-brand-500 disabled:opacity-50"
-          >
-            {exporting ? 'Generating...' : `Download ${format.toUpperCase()}`}
+          <button type="button" disabled={exporting} onClick={() => void start()} className={primaryButton}>
+            {exporting ? 'Exporting…' : `Download ${format.toUpperCase()}`}
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

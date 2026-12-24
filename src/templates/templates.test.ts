@@ -1,42 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { BUNDLED_TEMPLATES } from './data';
-import { templateToDoc, templateToPage } from './utils';
+import { findFont, resolveFace } from '@/model/fonts';
+import { TEMPLATES } from '.';
+import { TEMPLATE_CATEGORIES } from './types';
+import { searchTemplates, templateToDoc } from './utils';
 
-describe('Templates Library', () => {
-  it('bundles at least 50 high-quality templates across categories', () => {
-    expect(BUNDLED_TEMPLATES.length).toBeGreaterThanOrEqual(50);
+describe('templates', () => {
+  it('has something in every category, with unique ids', () => {
+    for (const category of TEMPLATE_CATEGORIES) {
+      expect(TEMPLATES.some((t) => t.category === category)).toBe(true);
+    }
+    expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(TEMPLATES.length);
   });
 
-  it('covers all five required design categories', () => {
-    const categories = new Set(BUNDLED_TEMPLATES.map((t) => t.category));
-    expect(categories.has('Social')).toBe(true);
-    expect(categories.has('Video')).toBe(true);
-    expect(categories.has('Flyer')).toBe(true);
-    expect(categories.has('Business Card')).toBe(true);
-    expect(categories.has('Presentation')).toBe(true);
+  it.each(TEMPLATES.map((t) => [t.id, t] as const))('%s only uses fonts and weights that ship', (_, t) => {
+    for (const el of t.pages.flatMap((p) => p.elements)) {
+      if (el.type !== 'text') continue;
+      expect(findFont(el.fontFamily), el.fontFamily).toBeDefined();
+      expect(resolveFace(el.fontFamily, el.fontWeight, el.fontStyle)?.weight, el.text).toBe(el.fontWeight);
+    }
   });
 
-  it('converts a template to a valid Doc with unique IDs', () => {
-    const template = BUNDLED_TEMPLATES[0]!;
-    const doc = templateToDoc(template);
-
-    expect(doc.title).toBe(template.name);
-    expect(doc.width).toBe(template.width);
-    expect(doc.height).toBe(template.height);
-    expect(doc.pages.length).toBe(1);
-    expect(doc.pages[0]?.elements.length).toBe(template.elements.length);
-
-    // Verify all element IDs in generated doc are non-empty and unique
-    const ids = doc.pages[0]!.elements.map((el) => el.id);
+  it('gives every copy its own ids', () => {
+    const [a, b] = [templateToDoc(TEMPLATES[0]!), templateToDoc(TEMPLATES[0]!)];
+    const ids = [a, b].flatMap((d) => [d.id, ...d.pages.flatMap((p) => [p.id, ...p.elements.map((e) => e.id)])]);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('converts a template to a new Page for multi-page insertion', () => {
-    const template = BUNDLED_TEMPLATES[10]!; // e.g. YT thumbnail or Flyer
-    const page = templateToPage(template);
-
-    expect(page.background).toBe(template.background);
-    expect(page.elements.length).toBe(template.elements.length);
-    expect(page.id).toBeTruthy();
+  it('finds templates by any of their words', () => {
+    expect(searchTemplates(TEMPLATES, 'youtube number').map((t) => t.id)).toEqual(['seven-tools']);
+    expect(searchTemplates(TEMPLATES, '', 'Business card')).toHaveLength(3);
   });
 });

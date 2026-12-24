@@ -1,16 +1,64 @@
+import { useState } from 'react';
+import { Ban, QrCode, Squircle } from 'lucide-react';
 import { PaintPicker } from '@/components/PaintPicker';
-import type { ShapeElement, SvgElement } from '@/model/doc';
+import { Popover, Slider, toolButton } from '@/components/Popover';
+import { iconButton, primaryButton, textField } from '@/components/styles';
 import { useEditor } from '@/editor/store';
+import type { ShapeElement, SvgElement } from '@/model/doc';
+import { qrScansReliably, qrSvg } from '@/model/qr';
+import { notifyError } from '@/platform/notify';
 
-interface ShapeToolbarProps {
-  element: ShapeElement | SvgElement;
+function QrControls({ element }: { element: SvgElement }) {
+  const updateSelected = useEditor((s) => s.updateSelected);
+  const [text, setText] = useState(element.qr ?? '');
+  return (
+    <>
+      <Popover
+        title="What the QR code opens"
+        label={
+          <>
+            <QrCode size={15} /> Edit link
+          </>
+        }
+      >
+        {(close) => (
+          <form
+            className="space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              try {
+                updateSelected({ qr: text.trim(), svgString: qrSvg(text.trim()) });
+                close();
+              } catch (err) {
+                notifyError(err);
+              }
+            }}
+          >
+            <input
+              autoFocus
+              aria-label="Link or text"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              className={textField}
+            />
+            <button type="submit" className={`${primaryButton} w-full`}>
+              Update QR code
+            </button>
+          </form>
+        )}
+      </Popover>
+      {!qrScansReliably(element.fill, element.background) && (
+        <span className="text-amber-300">Phones may not scan these colors. Use a dark code on a light background.</span>
+      )}
+    </>
+  );
 }
 
-export function ShapeToolbar({ element }: ShapeToolbarProps) {
+export function ShapeToolbar({ element }: { element: ShapeElement | SvgElement }) {
   const updateSelected = useEditor((s) => s.updateSelected);
 
   return (
-    <div className="flex items-center gap-3 text-xs">
+    <div className="flex items-center gap-2">
       {element.type === 'shape' ? (
         <PaintPicker
           title="Fill Color"
@@ -20,65 +68,73 @@ export function ShapeToolbar({ element }: ShapeToolbarProps) {
           onChange={(fill, gradient) => updateSelected({ fill, gradient }, 'fill-color')}
         />
       ) : (
-        <label className="flex cursor-pointer items-center gap-1.5 text-ink-300" title="Fill Color">
-          <span>Color</span>
-          <input
-            type="color"
-            value={element.fill || '#8b5cf6'}
-            onChange={(e) => updateSelected({ fill: e.target.value }, 'fill-color')}
-            className="size-6 cursor-pointer rounded border-0 bg-transparent p-0"
+        <>
+          <PaintPicker
+            title="Fill Color"
+            label="Color"
+            solidOnly
+            color={element.fill}
+            onChange={(fill) => updateSelected({ fill }, 'fill-color')}
           />
-        </label>
+          <PaintPicker
+            title="Color behind it"
+            label="Background"
+            solidOnly
+            color={element.background ?? 'transparent'}
+            onChange={(background) => updateSelected({ background }, 'svg-background')}
+          />
+          {element.background && (
+            <button
+              type="button"
+              className={iconButton}
+              title="Remove the background"
+              onClick={() => updateSelected({ background: null })}
+            >
+              <Ban size={15} />
+            </button>
+          )}
+          {element.qr !== undefined && <QrControls element={element} />}
+        </>
       )}
 
-      <div className="h-4 w-px bg-ink-800" />
-
-      {/* Stroke Color */}
-      <label className="flex items-center gap-1.5 cursor-pointer text-ink-400" title="Border / Stroke Color">
-        <span>Border:</span>
-        <input
-          type="color"
-          value={element.stroke || '#000000'}
-          onChange={(e) =>
+      {element.type === 'shape' && (
+        <>
+          <PaintPicker
+            title="Border Color"
+            label="Border"
+            solidOnly
+            color={element.stroke ?? 'transparent'}
             // A border with no width would look like nothing happened.
-            updateSelected({ stroke: e.target.value, strokeWidth: element.strokeWidth || 4 }, 'stroke-color')
-          }
-          className="size-6 cursor-pointer rounded border-0 bg-transparent p-0"
-        />
-      </label>
-
-      {/* Stroke Width Stepper */}
-      <div className="flex items-center gap-1 text-ink-400">
-        <span>Width:</span>
-        <input
-          type="number"
-          min="0"
-          max="50"
-          value={element.strokeWidth}
-          onChange={(e) => updateSelected({ strokeWidth: Math.max(0, parseInt(e.target.value) || 0) })}
-          className="w-12 rounded border border-ink-700 bg-ink-800 px-1.5 py-0.5 text-center text-xs text-white focus:outline-none"
-        />
-        <span>px</span>
-      </div>
+            onChange={(stroke) => updateSelected({ stroke, strokeWidth: element.strokeWidth || 4 }, 'stroke-color')}
+          />
+          {element.stroke && (
+            <input
+              type="number"
+              aria-label="Border width"
+              title="Border width"
+              min={0}
+              max={200}
+              value={element.strokeWidth}
+              onChange={(e) =>
+                updateSelected({ strokeWidth: Math.max(0, parseInt(e.target.value) || 0) }, 'stroke-width')
+              }
+              className="h-7 w-14 rounded-md border border-ink-700 bg-ink-950 text-center text-white"
+            />
+          )}
+        </>
+      )}
 
       {element.type === 'shape' && element.shape === 'rect' && (
-        <>
-          <div className="h-4 w-px bg-ink-800" />
-
-          {/* Corner Radius */}
-          <div className="flex items-center gap-1.5 text-ink-400">
-            <span>Radius:</span>
-            <input
-              type="range"
-              min="0"
-              max={Math.round(Math.min(element.w, element.h) / 2)}
-              value={element.cornerRadius}
-              onChange={(e) => updateSelected({ cornerRadius: parseInt(e.target.value) || 0 }, 'corner-radius')}
-              className="w-20 accent-brand-500"
-            />
-            <span className="w-6 text-[11px] text-ink-300">{element.cornerRadius}px</span>
-          </div>
-        </>
+        <Popover title="Rounded corners" buttonClass={toolButton} label={<Squircle size={15} />}>
+          <Slider
+            label="Rounded corners"
+            value={element.cornerRadius}
+            min={0}
+            max={Math.round(Math.min(element.w, element.h) / 2)}
+            format={(v) => `${v} px`}
+            onChange={(cornerRadius) => updateSelected({ cornerRadius }, 'corner-radius')}
+          />
+        </Popover>
       )}
     </div>
   );

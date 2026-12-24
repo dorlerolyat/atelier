@@ -1,21 +1,22 @@
-import { DOC_VERSION } from '@/model/doc';
-import type { Doc, Page } from '@/model/doc';
+import { DOC_VERSION, type Doc, type Page } from '@/model/doc';
 import { newId } from '@/model/factory';
 import type { Template } from './types';
 
-/**
- * Creates a brand new Doc instance populated with the template's dimensions, background, and elements.
- * Generates fresh IDs for the document, page, and every element inside it.
- */
+/** Fresh copies of a template's pages, sized explicitly so they fit into any design. */
+export function templatePages(t: Template): Page[] {
+  return t.pages.map((p) => ({
+    id: newId(),
+    background: p.background,
+    gradient: p.gradient ?? null,
+    width: t.width,
+    height: t.height,
+    elements: p.elements.map((el) => ({ ...structuredClone(el), id: newId() })),
+  }));
+}
+
+/** A new design made from a template. */
 export function templateToDoc(t: Template): Doc {
   const now = Date.now();
-  const pageId = newId();
-
-  const clonedElements = t.elements.map((el) => ({
-    ...el,
-    id: newId(),
-  }));
-
   return {
     id: newId(),
     version: DOC_VERSION,
@@ -25,23 +26,14 @@ export function templateToDoc(t: Template): Doc {
     unit: t.unit,
     createdAt: now,
     updatedAt: now,
-    pages: [
-      {
-        id: pageId,
-        background: t.background,
-        elements: clonedElements,
-      },
-    ],
+    pages: templatePages(t),
   };
 }
 
-/**
- * Creates a new Page from a template (for appending as a page to an existing document).
- */
-export function templateToPage(t: Template): Page {
-  return {
-    id: newId(),
-    background: t.background,
-    elements: t.elements.map((el) => ({ ...el, id: newId() })),
-  };
+export function searchTemplates(templates: Template[], query: string, category?: string): Template[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return templates.filter((t) => {
+    const about = `${t.name} ${t.category} ${t.tags.join(' ')}`.toLowerCase();
+    return (!category || t.category === category) && words.every((w) => about.includes(w));
+  });
 }

@@ -1,9 +1,4 @@
-import { useEffect, useRef } from 'react';
-
-interface KeyboardShortcutsModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-}
+import { Dialog } from './Dialog';
 
 interface ShortcutCategory {
   title: string;
@@ -12,135 +7,85 @@ interface ShortcutCategory {
 
 const SHORTCUT_CATEGORIES: ShortcutCategory[] = [
   {
-    title: 'Rotation & Transformation',
+    title: 'Move and rotate',
     items: [
-      { keys: ['Drag Rotate Handle'], description: 'Rotate with built-in 15° snapping & angle HUD' },
-      { keys: ['Arrow Keys'], description: 'Nudge element position by 1px' },
-      { keys: ['Shift', 'Arrow Keys'], description: 'Nudge element position by 10px' },
+      { keys: ['Drag the round handle'], description: 'Rotate, snapping every 15°' },
+      { keys: ['Arrow keys'], description: 'Move by 1 pixel' },
+      { keys: ['Shift', 'Arrow keys'], description: 'Move by 10 pixels' },
     ],
   },
   {
-    title: 'Quick Creation Tools',
+    title: 'Add things',
     items: [
-      { keys: ['R'], description: 'Insert Rectangle shape' },
-      { keys: ['T'], description: 'Insert Heading Text' },
-      { keys: ['C'], description: 'Insert Circle / Ellipse shape' },
+      { keys: ['R'], description: 'Rectangle' },
+      { keys: ['T'], description: 'Heading' },
+      { keys: ['C'], description: 'Circle' },
     ],
   },
   {
-    title: 'Layer Arrangement & State',
+    title: 'Layers',
     items: [
-      { keys: ['Ctrl / ⌘', ']'], description: 'Bring Forward' },
-      { keys: ['Ctrl / ⌘', '['], description: 'Send Backward' },
-      { keys: ['Ctrl / ⌘', 'Shift', ']'], description: 'Bring to Front' },
-      { keys: ['Ctrl / ⌘', 'Shift', '['], description: 'Send to Back' },
-      { keys: ['L'], description: 'Lock / Unlock selected element' },
-      { keys: ['H'], description: 'Hide / Unhide selected element' },
-      { keys: ['Alt', 'Click'], description: 'Cycle / Deep-select overlapping layer' },
+      { keys: ['Ctrl / ⌘', ']'], description: 'Bring forward' },
+      { keys: ['Ctrl / ⌘', '['], description: 'Send backward' },
+      { keys: ['Ctrl / ⌘', 'Shift', ']'], description: 'Bring to front' },
+      { keys: ['Ctrl / ⌘', 'Shift', '['], description: 'Send to back' },
+      { keys: ['L'], description: 'Lock or unlock' },
+      { keys: ['H'], description: 'Hide or show' },
+      { keys: ['Alt', 'Click'], description: 'Pick what is underneath' },
     ],
   },
   {
-    title: 'Editing & Selection',
+    title: 'Edit and select',
     items: [
       { keys: ['Ctrl / ⌘', 'Z'], description: 'Undo' },
       { keys: ['Ctrl / ⌘', 'Shift', 'Z'], description: 'Redo' },
       { keys: ['Ctrl / ⌘', 'C'], description: 'Copy' },
       { keys: ['Ctrl / ⌘', 'X'], description: 'Cut' },
-      { keys: ['Ctrl / ⌘', 'V'], description: 'Paste elements, images or text' },
+      { keys: ['Ctrl / ⌘', 'V'], description: 'Paste' },
       { keys: ['Ctrl / ⌘', 'G'], description: 'Group' },
       { keys: ['Ctrl / ⌘', 'Shift', 'G'], description: 'Ungroup' },
       { keys: ['Double-click'], description: 'Crop an image, or pick one item in a group' },
-      { keys: ['Ctrl / ⌘', 'D'], description: 'Duplicate selection' },
-      { keys: ['Ctrl / ⌘', 'A'], description: 'Select all elements' },
-      { keys: ['Delete'], description: 'Delete selected elements' },
-      { keys: ['Esc'], description: 'Deselect all elements' },
+      { keys: ['Ctrl / ⌘', 'D'], description: 'Duplicate' },
+      { keys: ['Ctrl / ⌘', 'A'], description: 'Select everything' },
+      { keys: ['Delete'], description: 'Delete' },
+      { keys: ['Esc'], description: 'Select nothing' },
     ],
   },
   {
-    title: 'View & Navigation',
+    title: 'View',
     items: [
-      { keys: ['Ctrl / ⌘', '+'], description: 'Zoom In' },
-      { keys: ['Ctrl / ⌘', '-'], description: 'Zoom Out' },
-      { keys: ['Ctrl / ⌘', '0'], description: 'Fit Canvas to Screen' },
-      { keys: ['Shift', '?'], description: 'Open Keyboard Shortcuts Help' },
+      { keys: ['Ctrl / ⌘', '+'], description: 'Zoom in' },
+      { keys: ['Ctrl / ⌘', '-'], description: 'Zoom out' },
+      { keys: ['Ctrl / ⌘', '0'], description: 'Fit the page to the window' },
+      { keys: ['Shift', '?'], description: 'Show this list' },
     ],
   },
 ];
 
-export function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShortcutsModalProps) {
-  const modalRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
-
+export function KeyboardShortcutsModal({ onClose }: { onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in duration-150">
-      <div
-        ref={modalRef}
-        className="w-full max-w-2xl rounded-2xl border border-ink-700 bg-ink-900 p-6 shadow-2xl space-y-5 text-ink-100 select-none max-h-[90vh] flex flex-col"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-ink-800 pb-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">⌨️</span>
-            <h2 className="text-lg font-bold text-white">Keyboard Shortcuts & Workflows</h2>
-          </div>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-800 hover:text-white transition"
-          >
-            ✕
-          </button>
-        </div>
-
-        {/* Content list */}
-        <div className="overflow-y-auto space-y-6 pr-2">
-          {SHORTCUT_CATEGORIES.map((cat) => (
-            <div key={cat.title}>
-              <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-brand-400">{cat.title}</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                {cat.items.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between rounded-lg border border-ink-800 bg-ink-950 px-3 py-2"
-                  >
-                    <span className="text-xs text-ink-300">{item.description}</span>
-                    <div className="flex items-center gap-1">
-                      {item.keys.map((k, kIdx) => (
-                        <kbd
-                          key={kIdx}
-                          className="rounded border border-ink-700 bg-ink-800 px-1.5 py-0.5 text-[11px] font-semibold text-white shadow-sm"
-                        >
-                          {k}
-                        </kbd>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Footer */}
-        <div className="pt-2 border-t border-ink-800 flex justify-end">
-          <button
-            onClick={onClose}
-            className="rounded-lg bg-ink-800 px-4 py-2 text-xs font-semibold text-white hover:bg-ink-700 transition"
-          >
-            Got it
-          </button>
-        </div>
+    <Dialog title="Keyboard shortcuts" onClose={onClose} className="w-full max-w-3xl">
+      <div className="columns-1 gap-8 text-xs md:columns-2">
+        {SHORTCUT_CATEGORIES.map((cat) => (
+          <section key={cat.title} className="mb-6 break-inside-avoid">
+            <h3 className="mb-1.5 font-semibold text-white">{cat.title}</h3>
+            <dl>
+              {cat.items.map((item) => (
+                <div key={item.description} className="flex justify-between gap-4 border-t border-ink-800 py-1.5">
+                  <dt className="text-ink-300">{item.description}</dt>
+                  <dd className="flex shrink-0 gap-1">
+                    {item.keys.map((k) => (
+                      <kbd key={k} className="rounded border border-ink-700 bg-ink-800 px-1.5 font-sans text-[11px]">
+                        {k}
+                      </kbd>
+                    ))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
       </div>
-    </div>
+    </Dialog>
   );
 }

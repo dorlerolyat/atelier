@@ -1,4 +1,8 @@
+import { useMemo } from 'react';
+import { useEditor } from '@/editor/store';
+import { docColors, gradientCss } from '@/model/colors';
 import type { GradientStyle } from '@/model/doc';
+import { useBrand } from '@/platform/brand';
 import { Popover, Slider } from './Popover';
 
 const SWATCHES = [
@@ -27,11 +31,6 @@ const GRADIENTS: [string, string][] = [
   ['#c4b5fd', '#a5f3fc'],
 ];
 
-function gradientCss(g: GradientStyle): string {
-  const stops = g.stops.map((s) => `${s.color} ${s.offset * 100}%`).join(', ');
-  return g.type === 'radial' ? `radial-gradient(circle, ${stops})` : `linear-gradient(${g.angle + 90}deg, ${stops})`;
-}
-
 const twoStops = (from: string, to: string): GradientStyle['stops'] => [
   { offset: 0, color: from },
   { offset: 1, color: to },
@@ -46,12 +45,76 @@ interface PaintPickerProps {
   label?: string;
   side?: 'top' | 'bottom';
   align?: 'left' | 'right';
+  /** For things that can only be one color. */
+  solidOnly?: boolean;
+}
+
+function Swatches({ label, colors, onPick }: { label?: string; colors: string[]; onPick: (color: string) => void }) {
+  if (!colors.length) return null;
+  return (
+    <div>
+      {label && <div className="mb-1.5 text-ink-300">{label}</div>}
+      <div className="grid grid-cols-6 gap-1.5">
+        {colors.map((c) => (
+          <button
+            key={c}
+            type="button"
+            title={c}
+            aria-label={`Color ${c}`}
+            onClick={() => onPick(c)}
+            className="aspect-square rounded-md ring-1 ring-white/20 transition hover:scale-110"
+            style={{ background: c }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SolidColors({ color, onPick }: { color: string; onPick: (color: string) => void }) {
+  const brand = useBrand((s) => s.colors);
+  const doc = useEditor((s) => s.doc);
+  const inDesign = useMemo(
+    () =>
+      doc
+        ? docColors(doc)
+            .filter((c) => !SWATCHES.includes(c))
+            .slice(0, 12)
+        : [],
+    [doc],
+  );
+  return (
+    <>
+      <Swatches label="Brand" colors={brand} onPick={onPick} />
+      <Swatches label={brand.length ? 'Basic' : undefined} colors={SWATCHES} onPick={onPick} />
+      <Swatches label="In this design" colors={inDesign} onPick={onPick} />
+      <label className="flex items-center justify-between text-ink-300">
+        Custom color
+        <input
+          type="color"
+          aria-label="Custom color"
+          value={color}
+          onChange={(e) => onPick(e.target.value)}
+          className="h-8 w-16 cursor-pointer rounded-md border-0 bg-transparent p-0"
+        />
+      </label>
+    </>
+  );
 }
 
 const tab =
   'flex-1 rounded-md py-1 font-medium text-ink-300 transition hover:text-white aria-pressed:bg-ink-700 aria-pressed:text-white';
 
-export function PaintPicker({ title, color, gradient = null, onChange, label, side, align }: PaintPickerProps) {
+export function PaintPicker({
+  title,
+  color,
+  gradient = null,
+  onChange,
+  label,
+  side,
+  align,
+  solidOnly,
+}: PaintPickerProps) {
   const start = gradient ?? { type: 'linear' as const, angle: 45, stops: twoStops(...GRADIENTS[0]!) };
   const setGradient = (patch: Partial<GradientStyle>) => onChange(color, { ...start, ...patch });
   const setStop = (index: number, value: string) =>
@@ -72,14 +135,16 @@ export function PaintPicker({ title, color, gradient = null, onChange, label, si
         </>
       }
     >
-      <div className="flex gap-1 rounded-lg bg-ink-950 p-1">
-        <button type="button" aria-pressed={!gradient} onClick={() => onChange(color, null)} className={tab}>
-          Solid
-        </button>
-        <button type="button" aria-pressed={!!gradient} onClick={() => setGradient({})} className={tab}>
-          Gradient
-        </button>
-      </div>
+      {!solidOnly && (
+        <div className="flex gap-1 rounded-lg bg-ink-950 p-1">
+          <button type="button" aria-pressed={!gradient} onClick={() => onChange(color, null)} className={tab}>
+            Solid
+          </button>
+          <button type="button" aria-pressed={!!gradient} onClick={() => setGradient({})} className={tab}>
+            Gradient
+          </button>
+        </div>
+      )}
 
       {gradient ? (
         <>
@@ -138,30 +203,7 @@ export function PaintPicker({ title, color, gradient = null, onChange, label, si
           )}
         </>
       ) : (
-        <>
-          <div className="grid grid-cols-6 gap-1.5">
-            {SWATCHES.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-label={`Color ${c}`}
-                onClick={() => onChange(c, null)}
-                className="aspect-square rounded-md ring-1 ring-white/20 transition hover:scale-110"
-                style={{ background: c }}
-              />
-            ))}
-          </div>
-          <label className="flex items-center justify-between text-ink-300">
-            Custom color
-            <input
-              type="color"
-              aria-label="Custom color"
-              value={color}
-              onChange={(e) => onChange(e.target.value, null)}
-              className="h-8 w-16 cursor-pointer rounded-md border-0 bg-transparent p-0"
-            />
-          </label>
-        </>
+        <SolidColors color={color} onPick={(c) => onChange(c, null)} />
       )}
     </Popover>
   );

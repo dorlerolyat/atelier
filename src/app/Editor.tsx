@@ -6,7 +6,6 @@ import { useEditor } from '@/editor/store';
 import { LeftSidebar } from '@/panels/LeftSidebar';
 import { TopBar } from '@/panels/TopBar';
 import { PropertyBar } from '@/panels/PropertyBar';
-import { Notices } from '@/components/Notices';
 import { PageBar } from '@/components/PageBar';
 import { ThumbnailGridView } from '@/components/ThumbnailGridView';
 import { LayersPanel } from '@/panels/LayersPanel';
@@ -36,8 +35,7 @@ export function Editor() {
           </>
         )}
       </div>
-      <Notices />
-      <PageBar viewMode={viewMode} onToggleViewMode={(mode) => setViewMode(mode)} />
+      <PageBar viewMode={viewMode} onViewMode={setViewMode} />
     </div>
   );
 }

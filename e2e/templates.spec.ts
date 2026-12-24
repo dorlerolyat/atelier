@@ -1,37 +1,40 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { savedElements } from './helpers';
 
-test.describe('Template Library E2E', () => {
-  test('browses template library, filters by category, and instantiates a template', async ({ page }) => {
-    await page.goto('/');
+const names = async (page: Page) => (await savedElements(page)).map((e) => e.name);
 
-    // Create a new design to enter editor
-    await page.getByRole('button', { name: /Instagram Post/i }).click();
+test('places a template over the page, and undo brings the page back', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /instagram post/i }).click();
+  await page.getByRole('button', { name: 'Elements' }).click();
+  await page.getByRole('button', { name: 'Star', exact: true }).click();
+  await page.getByRole('button', { name: 'Templates' }).click();
 
-    // Verify left sidebar defaults to Templates tab
-    await expect(page.getByRole('heading', { name: /Template Library/i })).toBeVisible();
+  await page.getByPlaceholder('Search templates').fill('real estate');
+  await expect(page.getByRole('button', { name: /^Use template/ })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Use template Open house' }).click();
+  await expect(page.getByText('Undo brings your page back')).toBeVisible();
+  await expect(page.getByLabel('Design name')).toHaveValue('Open house');
+  expect(await names(page)).toContain('3 bedrooms');
 
-    // Search input filtering
-    const searchInput = page.getByPlaceholder('Search 50+ templates...');
-    await searchInput.fill('Tech');
+  await page.getByTitle(/^Undo/).click();
+  expect(await names(page)).toEqual(['Star']);
+});
 
-    // Should show matching templates like Modern Tech Sale
-    await expect(page.getByText('Modern Tech Sale')).toBeVisible();
+test('adds every page of a multi-page template after the current one', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /instagram post/i }).click();
+  await page.getByRole('button', { name: 'Presentation', exact: true }).click();
+  await page.getByRole('button', { name: 'Use template Clear pitch' }).hover();
+  await page.getByRole('button', { name: 'Add Clear pitch as a new page' }).click();
+  await expect(page.getByText('Page 2 of 6')).toBeVisible();
+  // Pages keep their own size.
+  await expect(page.getByTitle('Resize the page')).toContainText('1920 × 1080');
+});
 
-    // Clear search
-    await searchInput.fill('');
-
-    // Filter by category: Presentation
-    await page.getByRole('button', { name: 'Presentation', exact: true }).click();
-    await expect(page.getByText('Title Slide Dark')).toBeVisible();
-
-    // Click "Use Template" on Title Slide Dark
-    page.on('dialog', (dialog) => dialog.accept());
-    await page.getByRole('button', { name: 'Use Template' }).first().click();
-
-    // Canvas should reflect template title and elements in Layers panel
-    await expect(page.getByText('Presentation 16:9')).not.toBeVisible(); // document dimensions updated
-    await page.getByRole('button', { name: 'Layers' }).click();
-    await expect(page.getByText('Background Glow')).toBeVisible();
-    await expect(page.getByText('Slide Title')).toBeVisible();
-  });
+test('starts a design from a template on the home screen', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Use template Jazz night' }).click();
+  await expect(page.getByLabel('Design name')).toHaveValue('Jazz night');
+  await expect(page.getByTitle('Resize the page')).toContainText('1728 × 2304');
 });

@@ -32,15 +32,12 @@ test('PDF export has real text, embedded fonts and the right physical size', asy
 test('outline icons keep their outline', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /instagram post/i }).click();
-  await page
-    .getByRole('button', { name: /^⭐|icons/i })
-    .first()
-    .click();
-  await page.getByRole('button', { name: 'Shopping Bag' }).click();
+  await page.getByRole('button', { name: 'Icons' }).click();
+  await page.getByRole('button', { name: 'Add shopping bag icon' }).click();
   await page.waitForTimeout(300);
   const svg = (await downloadBytes(await quickExport(page, 'SVG'))).toString();
   expect(svg).toMatch(/<path[^>]*fill: none/);
-  expect(svg).toContain('stroke: rgb(139,92,246)');
+  expect(svg).toContain('stroke: rgb(17,17,17)');
 });
 
 test('importing a file twice never overwrites the saved design', async ({ page }) => {
@@ -56,7 +53,7 @@ test('importing a file twice never overwrites the saved design', async ({ page }
 test('bleed adds print boxes and crop marks around the true page size', async ({ page }) => {
   await page.goto('/');
   await importDoc(page, v1Doc(336, 192, [textEl('t', 'Card', 40, { w: 200, fontSize: 40 })], { unit: 'in' }));
-  await page.getByRole('button', { name: /Export ⤓/i }).click();
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
   await page.getByRole('button', { name: /^PDF$/i }).click();
   await page.getByText(/bleed and crop marks/i).click();
   const promise = page.waitForEvent('download');

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FileImage, PencilLine } from 'lucide-react';
 import { useEditor } from '@/editor/store';
 import {
   parseDocxToDocumentPage,
@@ -6,6 +7,9 @@ import {
   parseMarkdownToDocumentPage,
   parsePdfToDocumentPage,
 } from '@/platform/docImport';
+import { notifyError } from '@/platform/notify';
+import { Dialog } from './Dialog';
+import { choiceTile, primaryButton, quietButton } from './styles';
 
 interface ImportDocModalProps {
   file: File | null;
@@ -62,77 +66,42 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
       }
       onClose();
     } catch (err) {
-      alert(`Document import failed: ${(err as Error).message}`);
+      notifyError(err);
     } finally {
       setImporting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 select-none">
-      <div className="w-full max-w-md rounded-2xl border border-ink-700 bg-ink-900 p-6 shadow-2xl space-y-5 text-ink-100">
-        {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-ink-800 pb-3">
-          <div>
-            <h2 className="text-base font-bold text-white">Import Document</h2>
-            <p className="text-xs text-ink-400 truncate max-w-[300px]">{fileName}</p>
-          </div>
-          <button type="button" onClick={onClose} className="text-ink-400 hover:text-white text-base">
-            ✕
-          </button>
-        </div>
-
-        {/* Import Mode Selection */}
-        <div className="space-y-3">
-          <label className="text-xs font-semibold uppercase tracking-wider text-ink-500 block">
-            How would you like to import this document?
-          </label>
-
-          {/* Extract Pages Option (Recommended for Markdown & Text) */}
-          <div
-            onClick={() => setMode('pages')}
-            className={`flex items-start gap-3 rounded-xl border p-3.5 transition cursor-pointer ${
-              mode === 'pages'
-                ? 'border-brand-500 bg-brand-600/15 text-white'
-                : 'border-ink-800 bg-ink-950 text-ink-400 hover:border-ink-700 hover:text-ink-200'
-            }`}
-          >
-            <span className="text-2xl mt-0.5">📝</span>
-            <div>
-              <div className="text-xs font-bold text-white">Extract as Editable Text Pages (Recommended)</div>
-              <p className="text-[11px] text-ink-400 mt-0.5 leading-relaxed">
-                Parses all chapters, headings, and paragraphs into real, editable text elements across canvas pages.
-                Every line is 100% editable!
-              </p>
-            </div>
-          </div>
-
-          {/* Container Option */}
-          <div
-            onClick={() => setMode('container')}
-            className={`flex items-start gap-3 rounded-xl border p-3.5 transition cursor-pointer ${
-              mode === 'container'
-                ? 'border-brand-500 bg-brand-600/15 text-white'
-                : 'border-ink-800 bg-ink-950 text-ink-400 hover:border-ink-700 hover:text-ink-200'
-            }`}
-          >
-            <span className="text-2xl mt-0.5">📦</span>
-            <div>
-              <div className="text-xs font-bold text-white">Embed as Single Container Element</div>
-              <p className="text-[11px] text-ink-400 mt-0.5 leading-relaxed">
-                Embeds document preview as a single element box on your current canvas page.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Modal Actions */}
-        <div className="flex items-center justify-end gap-3 border-t border-ink-800 pt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg px-4 py-2 text-xs font-medium text-ink-400 hover:text-white"
-          >
+    <Dialog title="Import a document" onClose={onClose}>
+      <div className="space-y-4 text-xs">
+        <p className="truncate text-ink-300">{fileName}</p>
+        <button
+          type="button"
+          aria-pressed={mode === 'pages'}
+          onClick={() => setMode('pages')}
+          className={`${choiceTile} flex w-full items-start gap-3 p-3.5 text-left`}
+        >
+          <PencilLine size={18} className="mt-0.5 shrink-0 text-brand-300" />
+          <span>
+            <span className="block font-semibold text-white">Text I can edit</span>
+            <span className="text-ink-300">Headings and paragraphs become text boxes on a new page.</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === 'container'}
+          onClick={() => setMode('container')}
+          className={`${choiceTile} flex w-full items-start gap-3 p-3.5 text-left`}
+        >
+          <FileImage size={18} className="mt-0.5 shrink-0 text-brand-300" />
+          <span>
+            <span className="block font-semibold text-white">A picture of the document</span>
+            <span className="text-ink-300">Goes on this page as one item. You can flip through its pages.</span>
+          </span>
+        </button>
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className={quietButton}>
             Cancel
           </button>
           <button
@@ -140,12 +109,12 @@ export function ImportDocModal({ file, onClose }: ImportDocModalProps) {
             data-testid="submit-import-doc"
             disabled={importing}
             onClick={() => void handleImport()}
-            className="flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2 text-xs font-semibold text-white shadow-lg transition hover:bg-brand-500 disabled:opacity-50"
+            className={primaryButton}
           >
-            {importing ? 'Importing...' : 'Import Document'}
+            {importing ? 'Importing…' : 'Import'}
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

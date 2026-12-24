@@ -63,11 +63,11 @@ const MISSING_PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent(
     '<path d="M150 150 L250 250 M250 150 L150 250" stroke="#dc2626" stroke-width="18" stroke-linecap="round"/></svg>',
 )}`;
 
-/** The picture an element is currently showing. When this changes, its object must be reloaded. */
+/** The picture or drawing an element is currently showing. When this changes, its object must be reloaded. */
 export function displayedSrc(el: Element): string | null {
   if (el.type === 'image') return el.cutoutSrc || el.src || EMPTY_FRAME;
   if (el.type === 'document') return el.pages[el.currentPageIndex] ?? el.pages[0] ?? MISSING_PICTURE;
-  return null;
+  return el.type === 'svg' ? el.svgString : null;
 }
 
 /** Kinds whose real object is only available after loading something. */
@@ -100,6 +100,9 @@ export async function createFabricObjectAsync(el: Element): Promise<FabricObject
   return obj;
 }
 
+/** The invisible box around each icon, which can be given a background. */
+const svgFrames = new WeakSet<FabricObject>();
+
 /** Keep an icon's own margins, so every icon in a set lines up at the same size. */
 function withSvgFrame(parts: FabricObject[], options: { width?: number; height?: number }): FabricObject[] {
   const { width, height } = options;
@@ -114,6 +117,7 @@ function withSvgFrame(parts: FabricObject[], options: { width?: number; height?:
     fill: null,
     strokeWidth: 0,
   });
+  svgFrames.add(frame);
   return [frame, ...parts];
 }
 
@@ -359,6 +363,10 @@ function imageClip(obj: FabricImage, { width, height, scaleX, scaleY }: PixelCro
 function applySvg(obj: Group, el: SvgElement) {
   obj.set({ scaleX: el.w / (obj.width || el.w), scaleY: el.h / (obj.height || el.h) });
   obj.forEachObject((child) => {
+    if (svgFrames.has(child)) {
+      child.set({ fill: el.background || null });
+      return;
+    }
     const paint = originalPaint(child);
     // Recolor only what was painted: outline icons must stay outlines.
     child.set({

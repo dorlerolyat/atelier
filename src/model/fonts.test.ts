@@ -1,9 +1,8 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BUNDLED_TEMPLATES } from '@/templates/data';
 import { woffToTtf } from '@/platform/woff';
-import { CURATED_FONTS, DEFAULT_FONT, findFont, nearestWeight, resolveFace } from './fonts';
+import { CURATED_FONTS, DEFAULT_FONT, nearestWeight, resolveFace } from './fonts';
 
 describe('fonts', () => {
   it('covers every category', () => {
@@ -22,14 +21,6 @@ describe('fonts', () => {
     expect(resolveFace("'Bebas Neue', sans-serif", 900, 'italic')).toMatchObject({ weight: 400, style: 'normal' });
     expect(resolveFace(DEFAULT_FONT, 700, 'italic')).toMatchObject({ weight: 700, style: 'italic' });
     expect(resolveFace('system-ui, sans-serif', 700, 'normal')).toBeUndefined();
-  });
-
-  it('bundles every font the templates use', () => {
-    for (const t of BUNDLED_TEMPLATES) {
-      for (const el of t.elements) {
-        if (el.type === 'text') expect(findFont(el.fontFamily), `${t.id}: ${el.fontFamily}`).toBeDefined();
-      }
-    }
   });
 
   it('unpacks WOFF into a TrueType font with matching checksums', () => {

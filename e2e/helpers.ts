@@ -133,6 +133,23 @@ export async function pixels(page: Page, image: Buffer, points: [number, number]
   );
 }
 
+/** The whole image scaled to a square of RGBA bytes, sent as one string because long arrays are slow to pass over. */
+export async function squarePixels(page: Page, image: Buffer, size: number): Promise<Uint8ClampedArray> {
+  const b64 = await page.evaluate(
+    async ([source, side]) => {
+      const blob = new Blob([Uint8Array.from(atob(source), (c) => c.charCodeAt(0))]);
+      const ctx = new OffscreenCanvas(side, side).getContext('2d')!;
+      ctx.drawImage(await createImageBitmap(blob), 0, 0, side, side);
+      const { data } = ctx.getImageData(0, 0, side, side);
+      let text = '';
+      for (let i = 0; i < data.length; i += 8192) text += String.fromCharCode(...data.subarray(i, i + 8192));
+      return btoa(text);
+    },
+    [image.toString('base64'), size] as const,
+  );
+  return new Uint8ClampedArray(Buffer.from(b64, 'base64'));
+}
+
 /** Download the open design as an .atelier file. */
 export async function saveAtelier(page: Page): Promise<Buffer> {
   const promise = page.waitForEvent('download');

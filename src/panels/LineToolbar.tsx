@@ -1,3 +1,4 @@
+import { PaintPicker } from '@/components/PaintPicker';
 import { useEditor } from '@/editor/store';
 import type { LineCap, LineDash, LineElement } from '@/model/doc';
 import { lineBoxHeight } from '@/model/factory';
@@ -38,12 +39,11 @@ export function LineToolbar({ element }: { element: LineElement }) {
 
   return (
     <div className="flex items-center gap-3">
-      <input
-        type="color"
+      <PaintPicker
         title="Line Color"
-        value={element.stroke}
-        onChange={(e) => updateSelected({ stroke: e.target.value }, 'line-color')}
-        className="size-6 cursor-pointer rounded border-0 bg-transparent p-0"
+        solidOnly
+        color={element.stroke}
+        onChange={(stroke) => updateSelected({ stroke }, 'line-color')}
       />
       <label className="flex items-center gap-1.5 text-ink-300">
         Thickness

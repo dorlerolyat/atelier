@@ -7,7 +7,7 @@ test('creates a design, adds elements, modifies layers, and performs undo/redo',
   await page.getByRole('button', { name: /instagram post/i }).click();
 
   // Verify TopBar title
-  await expect(page.locator('input').first()).toHaveValue('Untitled Instagram Post');
+  await expect(page.getByLabel('Design name')).toHaveValue('Untitled Instagram Post');
 
   // Switch to Elements tab and add a shape element
   await page.getByRole('button', { name: /elements/i }).click();
@@ -18,15 +18,15 @@ test('creates a design, adds elements, modifies layers, and performs undo/redo',
   await expect(page.getByText('Rectangle')).toBeVisible();
 
   // Perform Undo via button
-  await page.getByRole('button', { name: /undo/i }).click();
+  await page.getByTitle(/^Undo/).click();
   await expect(page.getByText('Rectangle')).not.toBeVisible();
 
   // Perform Redo via button
-  await page.getByRole('button', { name: /redo/i }).click();
+  await page.getByTitle(/^Redo/).click();
   await expect(page.getByText('Rectangle')).toBeVisible();
 
   // Return Home
-  await page.getByRole('button', { name: /← home/i }).click();
+  await page.getByRole('button', { name: 'Home' }).click();
   await expect(page.getByRole('heading', { name: /what will you design/i })).toBeVisible();
 });
 
@@ -41,12 +41,12 @@ test('toggles element visibility, adjusts opacity, and applies stock filters', a
   await page.getByRole('button', { name: /rectangle/i }).click();
 
   // Hide element via TopBar Position toolbar button
-  await page.getByRole('button', { name: /Hide/i }).click();
+  await page.getByTitle('Hide', { exact: true }).click();
 
-  // Open Opacity popover and click 50% preset
-  await page.getByRole('button', { name: /100%/i }).click();
-  await page.getByRole('button', { name: '50%', exact: true }).click();
-  await expect(page.getByRole('button', { name: '🏁 50%' })).toBeVisible();
+  // Open Opacity popover and set 50%
+  await page.getByTitle('Transparency').click();
+  await page.getByLabel('Opacity').fill('0.5');
+  await expect(page.getByTitle('Transparency').getByText('50%')).toBeVisible();
 
   // Switch to Layers tab and check hide toggle button
   await page.getByRole('button', { name: /layers/i }).click();

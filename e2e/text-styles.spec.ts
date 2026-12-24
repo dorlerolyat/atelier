@@ -7,7 +7,7 @@ test('inserts text, changes font family, size, formatting, alignment, and spacin
   await page.getByRole('button', { name: /instagram post/i }).click();
 
   // Switch to Text tab
-  await page.getByRole('button', { name: /text/i }).click();
+  await page.getByRole('button', { name: 'Text', exact: true }).click();
 
   // Add heading text
   await page.getByRole('button', { name: /add a heading/i }).click();
@@ -30,6 +30,6 @@ test('inserts text, changes font family, size, formatting, alignment, and spacin
 
   // Open Spacing popover
   await page.getByTitle('Text Spacing').click();
-  await expect(page.getByText('Line Height')).toBeVisible();
-  await expect(page.getByText('Letter Spacing')).toBeVisible();
+  await expect(page.getByText('Line height')).toBeVisible();
+  await expect(page.getByText('Letter spacing')).toBeVisible();
 });

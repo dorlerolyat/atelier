@@ -20,7 +20,7 @@ test('app installs a service worker and works fully offline', async ({ page, con
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('heading', { name: /what will you design/i })).toBeVisible();
-  await expect(page.getByText('Offline', { exact: true })).toBeVisible();
+  await expect(page.getByText('No internet, no problem')).toBeVisible();
   await expect(page.getByRole('button', { name: /instagram post/i })).toBeVisible();
 
   expect(externalRequests, 'app must never contact external origins').toEqual([]);

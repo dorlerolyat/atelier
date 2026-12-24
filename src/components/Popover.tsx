@@ -3,18 +3,28 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 interface PopoverProps {
   label: ReactNode;
   title: string;
-  children: ReactNode;
+  /** Pass a function to get a way to close the panel from inside it. */
+  children: ReactNode | ((close: () => void) => ReactNode);
   /** Which edge of the button the panel hangs from. */
   side?: 'top' | 'bottom';
   align?: 'left' | 'right';
   buttonClass?: string;
+  panelClass?: string;
 }
 
 export const toolButton =
   'flex h-7 items-center gap-1.5 rounded-md px-2 text-ink-200 transition hover:bg-ink-800 hover:text-white disabled:opacity-30 aria-expanded:bg-ink-800 aria-pressed:bg-brand-600 aria-pressed:text-white';
 
 /** A button that opens a small panel. Closes on Escape or a press anywhere else. */
-export function Popover({ label, title, children, side = 'bottom', align = 'left', buttonClass }: PopoverProps) {
+export function Popover({
+  label,
+  title,
+  children,
+  side = 'bottom',
+  align = 'left',
+  buttonClass,
+  panelClass = 'w-64 space-y-3 p-3',
+}: PopoverProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -53,11 +63,11 @@ export function Popover({ label, title, children, side = 'bottom', align = 'left
       </button>
       {open && (
         <div
-          className={`absolute z-50 w-64 space-y-3 rounded-xl border border-ink-700 bg-ink-900 p-3 text-xs shadow-2xl ${
+          className={`absolute z-50 rounded-xl border border-ink-700 bg-ink-900 text-xs shadow-2xl ${panelClass} ${
             side === 'bottom' ? 'top-full mt-2' : 'bottom-full mb-2'
           } ${align === 'left' ? 'left-0' : 'right-0'}`}
         >
-          {children}
+          {typeof children === 'function' ? children(() => setOpen(false)) : children}
         </div>
       )}
     </div>

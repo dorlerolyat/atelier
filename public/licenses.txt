@@ -7101,6 +7101,11 @@ standalone and requires a support library to be linked with it. This
 support library is itself covered by the above license.
 
 
+qrcode-generator 2.0.4 (MIT)
+============================================================
+
+
+
 react 19.3.0 (MIT)
 ============================================================
 MIT License
