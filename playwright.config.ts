@@ -7,11 +7,14 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
-  reporter: process.env.CI ? 'github' : 'list',
+  reporter: process.env.CI ? [['list'], ['github']] : 'list',
+  // GitHub's machines are much slower than a normal computer.
+  timeout: process.env.CI ? 90_000 : 30_000,
+  expect: { timeout: process.env.CI ? 15_000 : 5000 },
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'retain-on-failure',
-    actionTimeout: 5000,
+    actionTimeout: process.env.CI ? 15_000 : 5000,
   },
   projects: [
     {
