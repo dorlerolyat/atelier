@@ -2,7 +2,7 @@ import Dexie, { type EntityTable } from 'dexie';
 import type { Doc } from '@/model/doc';
 import { newId } from '@/model/factory';
 import { migrateDoc } from '@/model/migrate';
-import type { Asset } from './assets';
+import type { StoredAsset } from './assets';
 
 interface Setting {
   key: string;
@@ -11,7 +11,7 @@ interface Setting {
 
 export class AtelierDatabase extends Dexie {
   docs!: EntityTable<Doc, 'id'>;
-  assets!: EntityTable<Asset, 'id'>;
+  assets!: EntityTable<StoredAsset, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
 
   constructor() {

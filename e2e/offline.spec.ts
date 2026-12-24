@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test';
 
-test('app installs a service worker and works fully offline', async ({ page, context }) => {
+test('app installs a service worker and works fully offline', async ({ page, context, browserName }) => {
+  test.skip(
+    browserName === 'webkit',
+    "Playwright can't take WebKit offline; subfolder.spec.ts stops the server instead",
+  );
   const externalRequests: string[] = [];
   page.on('request', (req) => {
     const url = new URL(req.url());

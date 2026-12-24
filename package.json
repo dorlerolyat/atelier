@@ -113,5 +113,12 @@
     "workbox-precaching": "^7.4.1",
     "workbox-routing": "^7.4.1",
     "workbox-window": "^7.4.1"
+  },
+  "overrides": {
+    "jsdom": "^31.3.0",
+    "glob": {
+      ".": "^13.0.8",
+      "minimatch": "^11.0.22"
+    }
   }
 }

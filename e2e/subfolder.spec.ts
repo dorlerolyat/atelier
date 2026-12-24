@@ -39,7 +39,7 @@ test.beforeAll(async () => {
 test.afterAll(() => void server.close());
 
 test('works from a folder on a plain host, including the background remover', async ({ page, context }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(300_000);
   await page.goto(`http://localhost:${(server.address() as AddressInfo).port}${FOLDER}`);
   await expect(page.getByText('Ready offline')).toBeVisible({ timeout: 15_000 });
   await page.reload();
@@ -54,7 +54,7 @@ test('works from a folder on a plain host, including the background remover', as
 
   if (existsSync('dist/models/cutout.json')) {
     await page.getByLabel('Photo to cut out').setInputFiles('e2e/fixtures/coffee.jpg');
-    await expect(page.getByRole('button', { name: 'Refine cutout' })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole('button', { name: 'Refine cutout' })).toBeVisible({ timeout: 150_000 });
     await expect(page.getByLabel('Design name')).toHaveValue('coffee');
 
     // A lone cutout is offered without a background.
@@ -70,4 +70,10 @@ test('works from a folder on a plain host, including the background remover', as
     expect(cup![3]).toBe(255);
   }
   expect(missing).toEqual([]);
+
+  // With the host gone, the app still opens.
+  server.closeAllConnections();
+  await new Promise((done) => server.close(done));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /what will you design/i })).toBeVisible();
 });

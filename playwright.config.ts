@@ -22,8 +22,13 @@ export default defineConfig({
         ...(process.env.CHROMIUM_PATH ? { launchOptions: { executablePath: process.env.CHROMIUM_PATH } } : {}),
       },
     },
-    // Needs Playwright's own build of Firefox: npx playwright install firefox
-    ...(process.env.CI || process.env.FIREFOX ? [{ name: 'firefox', use: { ...devices['Desktop Firefox'] } }] : []),
+    // These need Playwright's own builds: npx playwright install firefox webkit
+    ...(process.env.CI || process.env.ALL_BROWSERS
+      ? [
+          { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+          { name: 'webkit', use: { ...devices['Desktop Safari'] } }, // Safari's engine
+        ]
+      : []),
   ],
   webServer: {
     command: 'npm run preview -- --port 4173 --strictPort',

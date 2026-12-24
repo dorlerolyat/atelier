@@ -17,6 +17,18 @@ export interface Asset {
   inLibrary: 0 | 1;
 }
 
+/** How a picture is saved. Safari can't store Blobs in private windows, so it is kept as plain bytes. */
+export type StoredAsset = Omit<Asset, 'blob'> & {
+  bytes?: ArrayBuffer;
+  type?: string;
+  /** Only in pictures saved by early versions. */
+  blob?: Blob;
+};
+
+function fromStored({ bytes, type, blob, ...rest }: StoredAsset): Asset {
+  return { ...rest, blob: blob ?? new Blob([bytes ?? new ArrayBuffer(0)], { type }) };
+}
+
 const PREFIX = 'asset:';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -48,24 +60,25 @@ async function measure(blob: Blob): Promise<{ width: number; height: number }> {
 
 /** Store a picture and return it. Storing the same picture twice keeps one copy. */
 export async function addAsset(blob: Blob, name: string, inLibrary: boolean): Promise<Asset> {
-  const id = await hashBytes(await blob.arrayBuffer());
+  const bytes = await blob.arrayBuffer();
+  const id = await hashBytes(bytes);
   const existing = await db.assets.get(id);
   if (existing) {
     if (inLibrary && !existing.inLibrary) {
-      const listed: Asset = { ...existing, name, inLibrary: 1, createdAt: Date.now() };
-      await db.assets.put(listed);
-      return listed;
+      const listed = { name, inLibrary: 1 as const, createdAt: Date.now() };
+      await db.assets.update(id, listed);
+      return { ...fromStored(existing), ...listed };
     }
-    return existing;
+    return fromStored(existing);
   }
   const size = await measure(blob);
-  const asset: Asset = { id, blob, name, ...size, createdAt: Date.now(), inLibrary: inLibrary ? 1 : 0 };
-  await db.assets.put(asset);
-  return asset;
+  const info = { id, name, ...size, createdAt: Date.now(), inLibrary: inLibrary ? (1 as const) : (0 as const) };
+  await db.assets.put({ ...info, bytes, type: blob.type });
+  return { ...info, blob };
 }
 
-export function listLibrary(): Promise<Asset[]> {
-  return db.assets.where('inLibrary').equals(1).reverse().sortBy('createdAt');
+export async function listLibrary(): Promise<Asset[]> {
+  return (await db.assets.where('inLibrary').equals(1).reverse().sortBy('createdAt')).map(fromStored);
 }
 
 /** Take a picture out of the Uploads panel. Designs that use it keep it. */
@@ -82,7 +95,7 @@ export function resolveSrc(src: string): Promise<string> {
   if (!hit) {
     hit = db.assets.get(assetId(src)).then((asset) => {
       if (!asset) throw new Error('A picture in this design is missing.');
-      return URL.createObjectURL(asset.blob);
+      return URL.createObjectURL(fromStored(asset).blob);
     });
     hit.catch(() => urls.delete(src));
     urls.set(src, hit);
@@ -103,7 +116,8 @@ export async function inlinePictures(svg: string): Promise<string> {
 }
 
 export async function getAsset(src: string): Promise<Asset | undefined> {
-  return isAssetRef(src) ? db.assets.get(assetId(src)) : undefined;
+  const stored = isAssetRef(src) ? await db.assets.get(assetId(src)) : undefined;
+  return stored && fromStored(stored);
 }
 
 export function blobToDataUrl(blob: Blob): Promise<string> {

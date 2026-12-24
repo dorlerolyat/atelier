@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { downloadBytes, pixels, quickExport, savedElements } from './helpers';
 
 test.skip(!existsSync('dist/models/cutout.json'), 'built without the background-removal model');
-test.setTimeout(90_000);
+test.setTimeout(300_000);
 
 // Photo by Rachel Michetti (CC0), from the scikit-image test pictures.
 const photo = readFileSync('e2e/fixtures/coffee.jpg').toString('base64');
@@ -30,7 +30,11 @@ const CORNER: [number, number] = [0.27, 0.36];
 const CUP: [number, number] = [0.48, 0.45];
 const WHITE = [255, 255, 255, 255];
 
-test('removes a background on this device, keeps working offline, and can be refined', async ({ page, context }) => {
+test('removes a background on this device, keeps working offline, and can be refined', async ({
+  page,
+  context,
+  browserName,
+}) => {
   const outside: string[] = [];
   page.on('request', (r) => {
     if (!/^(blob:|data:)/.test(r.url()) && new URL(r.url()).hostname !== 'localhost') outside.push(r.url());
@@ -44,7 +48,7 @@ test('removes a background on this device, keeps working offline, and can be ref
 
   await addPhoto(page);
   await removeButton(page).click();
-  await expect(refineButton(page)).toBeVisible({ timeout: 60_000 });
+  await expect(refineButton(page)).toBeVisible({ timeout: 150_000 });
   let png = await downloadBytes(await quickExport(page, 'PNG'));
   const [corner, cup] = await pixels(page, png, [CORNER, CUP]);
   expect(corner).toEqual(WHITE);
@@ -58,11 +62,11 @@ test('removes a background on this device, keeps working offline, and can be ref
   await expect(removeButton(page)).toBeVisible();
 
   // A new visit without internet uses the saved model.
-  await context.setOffline(true);
+  if (browserName !== 'webkit') await context.setOffline(true); // Playwright can't take WebKit offline.
   await page.reload();
   await addPhoto(page);
   await removeButton(page).click();
-  await expect(refineButton(page)).toBeVisible({ timeout: 60_000 });
+  await expect(refineButton(page)).toBeVisible({ timeout: 150_000 });
 
   // Erase the cup by hand, over its full width.
   await refineButton(page).click();

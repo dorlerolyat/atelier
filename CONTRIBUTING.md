@@ -17,7 +17,7 @@ npm run build
 npm run test:e2e
 ```
 
-The browser tests need `npx playwright install chromium`, or set `CHROMIUM_PATH` to a Chromium you already have. Set `FIREFOX=1` to run them in Firefox as well (`npx playwright install firefox`).
+The browser tests need `npx playwright install chromium`, or set `CHROMIUM_PATH` to a Chromium you already have. Set `ALL_BROWSERS=1` to run them in Firefox and WebKit (Safari's engine) as well, after `npx playwright install firefox webkit`.
 
 ## Add a template
 

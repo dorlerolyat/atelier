@@ -49,7 +49,8 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ## Good to know
 
-- Tested in Chromium and Firefox. Safari hasn't been tested yet.
+- Tested in Chromium, Firefox and WebKit, the engine inside Safari.
+- Background removal looks for one clear subject. If it keeps something next to it, rub that out with **Refine cutout**.
 - It's made for a computer screen. Editing on a phone isn't supported yet.
 - Browsers can delete stored data when a device runs very low on space, so use **Save a copy** for designs you care about.
 - Background removal needs a few GB of free memory while it runs.
