@@ -1,4 +1,13 @@
-import { activePage, useEditor } from '@/editor/store';
+import { FileText, Group, Image as ImageIcon, Minus, Star, Type } from 'lucide-react';
+import { ShapeGlyph } from '@/components/ShapeGlyph';
+import type { Element } from '@/model/doc';
+import { activePage, useEditor, withGroupMembers } from '@/editor/store';
+
+function LayerGlyph({ el }: { el: Element }) {
+  if (el.type === 'shape') return <ShapeGlyph shape={el.shape} className="size-3 shrink-0 text-ink-400" />;
+  const Icon = { text: Type, image: ImageIcon, svg: Star, line: Minus, document: FileText }[el.type];
+  return <Icon size={13} className="shrink-0 text-ink-400" />;
+}
 
 export function LayersPanel() {
   const page = useEditor(activePage);
@@ -50,7 +59,7 @@ export function LayersPanel() {
                   if (e.shiftKey) {
                     setSelection(isSelected ? selection.filter((id) => id !== el.id) : [...selection, el.id]);
                   } else {
-                    setSelection([el.id]);
+                    setSelection(withGroupMembers(page, [el.id]));
                   }
                 }}
                 className={`flex items-center justify-between rounded-md px-3 py-2 text-xs transition cursor-pointer select-none ${
@@ -60,22 +69,9 @@ export function LayersPanel() {
                 }`}
               >
                 <div className="flex items-center gap-2 truncate">
-                  <span className="font-mono text-[10px] text-ink-500">
-                    {el.type === 'text'
-                      ? 'T'
-                      : el.type === 'image'
-                        ? '🖼️'
-                        : el.type === 'document'
-                          ? '📄'
-                          : el.type === 'svg'
-                            ? '⭐'
-                            : el.type === 'shape' && el.shape === 'rect'
-                              ? '▮'
-                              : el.type === 'shape' && el.shape === 'ellipse'
-                                ? '●'
-                                : '▲'}
-                  </span>
+                  <LayerGlyph el={el} />
                   <span className="truncate font-medium">{el.name}</span>
+                  {el.groupId && <Group size={12} className="shrink-0 text-ink-400" aria-label="In a group" />}
                 </div>
 
                 <div className="flex items-center gap-1">

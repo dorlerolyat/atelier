@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
+import { Crop, Group, Ungroup } from 'lucide-react';
 import { controllerRef } from '@/editor/CanvasController';
-import { activePage, useEditor } from '@/editor/store';
+import { copySelection } from '@/editor/clipboard';
+import { activePage, useEditor, withGroupMembers } from '@/editor/store';
 import { createDefaultShape, createDefaultText } from '@/model/factory';
 import { exportPage, exportSelectedElement } from '@/platform/export';
 
@@ -25,12 +27,13 @@ export function ContextMenu({ menuData, onClose }: ContextMenuProps) {
   const selection = useEditor((s) => s.selection);
   const clipboard = useEditor((s) => s.clipboard);
 
-  const copy = useEditor((s) => s.copy);
   const paste = useEditor((s) => s.paste);
   const duplicate = useEditor((s) => s.duplicate);
   const deleteElements = useEditor((s) => s.deleteElements);
   const arrange = useEditor((s) => s.arrange);
   const addElements = useEditor((s) => s.addElements);
+  const group = useEditor((s) => s.group);
+  const ungroup = useEditor((s) => s.ungroup);
   const updateElements = useEditor((s) => s.updateElements);
   const duplicatePage = useEditor((s) => s.duplicatePage);
   const deletePage = useEditor((s) => s.deletePage);
@@ -63,17 +66,19 @@ export function ContextMenu({ menuData, onClose }: ContextMenuProps) {
   const targetElement = selectedObjs[0];
 
   const allLocked = hasSelection && selectedObjs.every((e) => e.locked);
+  const groupId = targetElement?.groupId;
+  const isGroup = !!groupId && selectedObjs.every((e) => e.groupId === groupId);
   const allHidden = hasSelection && selectedObjs.every((e) => e.hidden);
 
   // Position clamping to keep context menu within window boundaries
   const menuWidth = 220;
-  const menuHeight = hasSelection ? 410 : 360;
+  const menuHeight = hasSelection ? 445 : 360;
   const posX = Math.min(menuData.x, window.innerWidth - menuWidth - 12);
   const posY = Math.min(menuData.y, window.innerHeight - menuHeight - 12);
 
   const handleCut = () => {
     if (effectiveSelection.length) {
-      copy(effectiveSelection);
+      copySelection();
       deleteElements(effectiveSelection);
     }
     onClose();
@@ -81,7 +86,7 @@ export function ContextMenu({ menuData, onClose }: ContextMenuProps) {
 
   const handleCopy = () => {
     if (effectiveSelection.length) {
-      copy(effectiveSelection);
+      copySelection();
     }
     onClose();
   };
@@ -181,7 +186,7 @@ export function ContextMenu({ menuData, onClose }: ContextMenuProps) {
                   key={id}
                   type="button"
                   onClick={() => {
-                    useEditor.getState().setSelection([id]);
+                    useEditor.getState().setSelection(withGroupMembers(page, [id]));
                     onClose();
                   }}
                   className={`flex w-full items-center justify-between rounded-lg px-2 py-1 text-left transition ${
@@ -257,6 +262,37 @@ export function ContextMenu({ menuData, onClose }: ContextMenuProps) {
           </button>
 
           <div className="my-1 border-t border-ink-800" />
+
+          {selectedObjs.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (isGroup) ungroup(effectiveSelection);
+                else group(effectiveSelection);
+                onClose();
+              }}
+              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 hover:bg-ink-800 hover:text-white"
+            >
+              <span className="flex items-center gap-2">
+                {isGroup ? <Ungroup size={14} /> : <Group size={14} />}
+                <span>{isGroup ? 'Ungroup' : 'Group'}</span>
+              </span>
+              <kbd className="text-[10px] text-ink-500">{isGroup ? 'Ctrl+Shift+G' : 'Ctrl+G'}</kbd>
+            </button>
+          )}
+          {selectedObjs.length === 1 && targetElement?.type === 'image' && targetElement.src && !allLocked && (
+            <button
+              type="button"
+              onClick={() => {
+                useEditor.getState().setCropping(targetElement.id);
+                onClose();
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-ink-800 hover:text-white"
+            >
+              <Crop size={14} />
+              <span>Crop</span>
+            </button>
+          )}
 
           {/* Layer Ordering */}
           <button

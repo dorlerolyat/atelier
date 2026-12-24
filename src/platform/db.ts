@@ -2,14 +2,20 @@ import Dexie, { type EntityTable } from 'dexie';
 import type { Doc } from '@/model/doc';
 import { newId } from '@/model/factory';
 import { migrateDoc } from '@/model/migrate';
+import type { Asset } from './assets';
 
 export class AtelierDatabase extends Dexie {
   docs!: EntityTable<Doc, 'id'>;
+  assets!: EntityTable<Asset, 'id'>;
 
   constructor() {
     super('AtelierDatabase');
     this.version(1).stores({
       docs: 'id, title, updatedAt, createdAt',
+    });
+    this.version(2).stores({
+      docs: 'id, title, updatedAt, createdAt',
+      assets: 'id, inLibrary, createdAt',
     });
   }
 }

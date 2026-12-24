@@ -1,11 +1,6 @@
-import { useMemo, useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { controllerRef } from '@/editor/CanvasController';
 import { activePage, useEditor } from '@/editor/store';
-import { TextToolbar } from './TextToolbar';
-import { ShapeToolbar } from './ShapeToolbar';
-import { DocumentToolbar } from './DocumentToolbar';
-import { ImageToolbar } from './ImageToolbar';
-import { PositionToolbar } from './PositionToolbar';
 import { downloadAtelierFile } from '@/platform/fileIO';
 import { ExportModal } from '@/components/ExportModal';
 import { ResizeModal } from '@/components/ResizeModal';
@@ -15,19 +10,12 @@ import { exportPage, runExport, type ExportFormat } from '@/platform/export';
 export function TopBar() {
   const doc = useEditor((s) => s.doc);
   const page = useEditor(activePage);
-  const selection = useEditor((s) => s.selection);
   const past = useEditor((s) => s.past);
   const future = useEditor((s) => s.future);
   const undo = useEditor((s) => s.undo);
   const redo = useEditor((s) => s.redo);
   const closeDoc = useEditor((s) => s.closeDoc);
   const setTitle = useEditor((s) => s.setTitle);
-
-  const selected = useMemo(() => {
-    if (!page) return [];
-    const ids = new Set(selection);
-    return page.elements.filter((e) => ids.has(e.id));
-  }, [page, selection]);
 
   const [showExportModal, setShowExportModal] = useState(false);
   const [showResizeModal, setShowResizeModal] = useState(false);
@@ -54,7 +42,6 @@ export function TopBar() {
 
   if (!doc || !page) return null;
 
-  const firstSel = selected[0];
   const currentW = page.width ?? doc.width;
   const currentH = page.height ?? doc.height;
 
@@ -127,19 +114,6 @@ export function TopBar() {
           </button>
         </div>
 
-        {/* Middle controls: Contextual properties of selection */}
-        <div className="flex items-center gap-3">
-          {selected.length > 0 && <PositionToolbar />}
-          {selected.length === 1 && firstSel && (
-            <>
-              {(firstSel.type === 'shape' || firstSel.type === 'svg') && <ShapeToolbar element={firstSel} />}
-              {firstSel.type === 'image' && <ImageToolbar element={firstSel} />}
-              {firstSel.type === 'document' && <DocumentToolbar element={firstSel} />}
-              {firstSel.type === 'text' && <TextToolbar element={firstSel} />}
-            </>
-          )}
-        </div>
-
         {/* Right controls: Undo/Redo & Zoom & Export */}
         <div className="flex items-center gap-2">
           <button
@@ -175,7 +149,7 @@ export function TopBar() {
           </button>
           <div className="h-4 w-px bg-ink-800" />
           <button
-            onClick={() => doc && downloadAtelierFile(doc)}
+            onClick={() => void downloadAtelierFile(doc)}
             className="rounded border border-ink-700 bg-ink-800 px-2.5 py-1 text-ink-300 font-medium hover:border-brand-500 hover:text-white transition"
             title="Download .atelier project file"
           >
@@ -259,7 +233,7 @@ export function TopBar() {
                 <button
                   type="button"
                   onClick={() => {
-                    downloadAtelierFile(doc);
+                    void downloadAtelierFile(doc);
                     setShowExportMenu(false);
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-ink-800 hover:text-white"

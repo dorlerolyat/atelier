@@ -8,7 +8,7 @@ describe('Atelier File Packaging & Storage', () => {
     const doc = createDoc(SIZE_PRESETS[0]!);
     doc.title = 'Test Export Design';
 
-    const blob = exportAtelierFile(doc);
+    const blob = await exportAtelierFile(doc);
     expect(blob.type).toBe('application/x-atelier');
     expect(blob.size).toBeGreaterThan(0);
 

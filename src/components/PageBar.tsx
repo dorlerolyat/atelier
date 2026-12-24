@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { controllerRef } from '@/editor/CanvasController';
 import { activePage, useEditor } from '@/editor/store';
 import { exportPage, type ExportFormat } from '@/platform/export';
+import { PaintPicker } from '@/components/PaintPicker';
 import { ResizeModal } from '@/components/ResizeModal';
 
 interface PageBarProps {
@@ -288,16 +289,15 @@ export function PageBar({ viewMode = 'canvas', onToggleViewMode }: PageBarProps)
 
         <div className="h-4 w-px bg-ink-800" />
 
-        {/* Background Color Picker */}
-        <label className="flex items-center gap-1.5 cursor-pointer text-ink-400" title="Page Background Color">
-          <span>Background:</span>
-          <input
-            type="color"
-            value={page.background}
-            onChange={(e) => setPageBackground(e.target.value)}
-            className="size-5 cursor-pointer rounded border-0 bg-transparent p-0"
-          />
-        </label>
+        <PaintPicker
+          title="Page Background Color"
+          label="Background"
+          side="top"
+          align="right"
+          color={page.background}
+          gradient={page.gradient}
+          onChange={setPageBackground}
+        />
 
         <div className="h-4 w-px bg-ink-800" />
 

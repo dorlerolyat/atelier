@@ -1,7 +1,50 @@
 import { useState, useRef, useEffect } from 'react';
-import type { ImageElement } from '@/model/doc';
+import { Ban, Check, Crop, Shapes } from 'lucide-react';
+import { Popover, Slider, toolButton } from '@/components/Popover';
+import { ShapeGlyph } from '@/components/ShapeGlyph';
+import { controllerRef } from '@/editor/CanvasController';
+import { cropZoom, zoomCrop } from '@/model/crop';
+import type { ImageElement, ShapeKind } from '@/model/doc';
+import { SHAPE_NAMES } from '@/model/shapes';
 import { useEditor } from '@/editor/store';
 import { STOCK_FILTERS } from '@/model/filterPresets';
+
+const MASKS = (Object.keys(SHAPE_NAMES) as ShapeKind[]).filter((k) => k !== 'rect');
+const maskButton =
+  'aspect-square rounded-md p-1.5 text-ink-300 transition hover:bg-ink-800 hover:text-white aria-pressed:bg-brand-600 aria-pressed:text-white';
+
+function CropControls({ element }: ImageToolbarProps) {
+  const updateSelected = useEditor((s) => s.updateSelected);
+  const setCropping = useEditor((s) => s.setCropping);
+  const natural = controllerRef.current?.naturalSize(element.id);
+  if (!natural) return null;
+  const box = { width: element.w, height: element.h };
+  const zoom = Math.max(1, cropZoom(element.crop, natural, box));
+
+  return (
+    <div className="flex items-center gap-4">
+      <span className="text-ink-300">Drag the picture to position it. Drag its edges to crop.</span>
+      <label className="flex items-center gap-2 text-ink-300">
+        Zoom
+        <input
+          type="range"
+          aria-label="Zoom picture"
+          min={1}
+          max={Math.max(5, zoom)}
+          step={0.05}
+          value={zoom}
+          onChange={(e) =>
+            updateSelected({ crop: zoomCrop(element.crop, natural, box, parseFloat(e.target.value)) }, 'crop-zoom')
+          }
+          className="w-36 cursor-pointer accent-brand-500"
+        />
+      </label>
+      <button type="button" className={toolButton} aria-pressed onClick={() => setCropping(null)}>
+        <Check size={15} /> Done
+      </button>
+    </div>
+  );
+}
 
 interface ImageToolbarProps {
   element: ImageElement;
@@ -9,6 +52,8 @@ interface ImageToolbarProps {
 
 export function ImageToolbar({ element }: ImageToolbarProps) {
   const updateSelected = useEditor((s) => s.updateSelected);
+  const cropping = useEditor((s) => s.croppingId === element.id);
+  const setCropping = useEditor((s) => s.setCropping);
   const [showFilters, setShowFilters] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
 
@@ -46,8 +91,70 @@ export function ImageToolbar({ element }: ImageToolbarProps) {
     });
   };
 
+  if (cropping) return <CropControls element={element} />;
+
+  const setMask = (mask: ShapeKind | null) => updateSelected({ mask });
+
   return (
     <div className="flex items-center gap-2 text-xs select-none">
+      {element.src && !element.locked && (
+        <button
+          type="button"
+          onClick={() => setCropping(element.id)}
+          className={toolButton}
+          title="Crop (or double-click the picture)"
+        >
+          <Crop size={15} /> Crop
+        </button>
+      )}
+
+      <Popover
+        title="Shape and corners"
+        label={
+          <>
+            <Shapes size={15} /> Shape
+          </>
+        }
+      >
+        <div className="grid grid-cols-6 gap-1.5">
+          <button
+            type="button"
+            aria-label="No shape"
+            title="No shape"
+            aria-pressed={!element.mask}
+            onClick={() => setMask(null)}
+            className={maskButton}
+          >
+            <Ban className="size-full" />
+          </button>
+          {MASKS.map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              aria-label={`${SHAPE_NAMES[kind]} mask`}
+              title={SHAPE_NAMES[kind]}
+              aria-pressed={element.mask === kind}
+              onClick={() => setMask(kind)}
+              className={maskButton}
+            >
+              <ShapeGlyph shape={kind} className="size-full" />
+            </button>
+          ))}
+        </div>
+        {(!element.mask || element.mask === 'rect') && (
+          <Slider
+            label="Rounded corners"
+            value={element.cornerRadius}
+            min={0}
+            max={Math.round(Math.min(element.w, element.h) / 2)}
+            format={(v) => `${v} px`}
+            onChange={(cornerRadius) => updateSelected({ cornerRadius }, 'corner-radius')}
+          />
+        )}
+      </Popover>
+
+      <div className="h-4 w-px bg-ink-800" />
+
       {/* Flip H / Flip V */}
       <div className="flex items-center gap-0.5 rounded border border-ink-700 bg-ink-800 p-0.5">
         <button
@@ -84,7 +191,7 @@ export function ImageToolbar({ element }: ImageToolbarProps) {
           }`}
           title="Image Adjustments & Stock Filters"
         >
-          🎨 Stock Filters & Adjust
+          Filters
         </button>
 
         {showFilters && (

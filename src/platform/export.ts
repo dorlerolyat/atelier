@@ -2,8 +2,9 @@ import { zipSync } from 'fflate';
 import type { Doc, TextElement } from '@/model/doc';
 import { resolveFace } from '@/model/fonts';
 import type { CanvasController } from '@/editor/CanvasController';
+import { blobToDataUrl, inlinePictures } from './assets';
 import { fetchFontFile } from './fontFiles';
-import { rasterizeSheets, renderPage, type RenderedPage } from './render';
+import { paintedBox, rasterToSvg, rasterizeArea, rasterizeSheets, renderPage, type RenderedPage } from './render';
 
 export type ExportFormat = 'png' | 'jpg' | 'svg' | 'pdf';
 
@@ -62,7 +63,7 @@ export async function runExport(doc: Doc, _controller: CanvasController, options
   const files: Blob[] = [];
   for (const page of targetPages) {
     // Transparency only makes sense for PNG.
-    const rendered = await renderPage(doc, page, options.transparent && options.format === 'png');
+    const rendered = await renderPage(doc, page, { transparent: options.transparent && options.format === 'png' });
     try {
       if (options.format === 'svg') {
         files.push(new Blob([await toStandaloneSvg(rendered)], { type: 'image/svg+xml;charset=utf-8' }));
@@ -108,17 +109,15 @@ async function toStandaloneSvg({ canvas, items }: RenderedPage): Promise<string>
       );
     }
   }
-  const svg = canvas.toSVG();
+  for (const { el, obj } of items) {
+    // SVG clips a picture's shadow along with the picture, so draw the two together.
+    if (el.type === 'image' && el.shadow && (el.crop || el.mask || el.cornerRadius)) {
+      const drawn = rasterToSvg(obj, 2);
+      obj.toSVG = () => drawn;
+    }
+  }
+  const svg = await inlinePictures(canvas.toSVG());
   return rules.size ? svg.replace(/<defs>/, `<defs><style>${[...rules.values()].join('')}</style>`) : svg;
-}
-
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error ?? new Error('Could not read file'));
-    reader.readAsDataURL(blob);
-  });
 }
 
 /**
@@ -158,12 +157,13 @@ export async function exportSelectedElement(
   const fileName = slug(name || '', 'element');
   if (format === 'svg') {
     const b = obj.getBoundingRect();
-    const svg =
+    const svg = await inlinePictures(
       `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ` +
-      `width="${b.width}" height="${b.height}" viewBox="${b.left} ${b.top} ${b.width} ${b.height}">${obj.toSVG()}</svg>`;
+        `width="${b.width}" height="${b.height}" viewBox="${b.left} ${b.top} ${b.width} ${b.height}">${obj.toSVG()}</svg>`,
+    );
     downloadBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `${fileName}.svg`);
   } else {
-    const blob = await canvasToBlob(obj.toCanvasElement({ multiplier: scale }), 'image/png');
+    const blob = await canvasToBlob(rasterizeArea([obj], paintedBox(obj), scale), 'image/png');
     downloadBlob(blob, `${fileName}.png`);
   }
 }

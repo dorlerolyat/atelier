@@ -8,7 +8,7 @@
  */
 import type { Unit } from './presets';
 
-export const DOC_VERSION = 2;
+export const DOC_VERSION = 3;
 
 /** Canvas pixels per inch used to convert print units into page pixels. */
 export const PX_PER_INCH = 96;
@@ -26,14 +26,45 @@ interface BaseElement {
   opacity: number;
   locked: boolean;
   hidden: boolean;
+  /** Elements sharing a groupId are selected and moved together. */
+  groupId?: string;
+  shadow?: ShadowStyle | null;
 }
 
-export type ShapeKind = 'rect' | 'ellipse' | 'triangle';
+export interface ShadowStyle {
+  color: string;
+  blur: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+export interface GradientStyle {
+  type: 'linear' | 'radial';
+  /** Degrees, 0 = left to right, 90 = top to bottom. Ignored for radial. */
+  angle: number;
+  stops: { offset: number; color: string }[];
+}
+
+export type ShapeKind =
+  | 'rect'
+  | 'ellipse'
+  | 'triangle'
+  | 'diamond'
+  | 'pentagon'
+  | 'hexagon'
+  | 'star'
+  | 'heart'
+  | 'blob'
+  | 'arch'
+  | 'speech'
+  | 'arrow';
 
 export interface ShapeElement extends BaseElement {
   type: 'shape';
   shape: ShapeKind;
   fill: string;
+  /** Painted instead of `fill` when set. */
+  gradient?: GradientStyle | null;
   stroke: string | null;
   strokeWidth: number;
   cornerRadius: number;
@@ -50,6 +81,9 @@ export interface TextElement extends BaseElement {
   fontStyle: 'normal' | 'italic';
   underline: boolean;
   color: string;
+  /** Painted instead of `color` when set. */
+  gradient?: GradientStyle | null;
+  outline?: { color: string; width: number } | null;
   align: TextAlign;
   lineHeight: number;
   letterSpacing: number;
@@ -62,13 +96,40 @@ export interface ImageFilters {
   blur: number; // 0 to 1 (0 = default)
 }
 
+/** Visible part of an image, as fractions (0 to 1) of the original picture. */
+export interface CropRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** A picture. With a `mask` it is a frame, and with an empty `src` a frame waiting for a photo. */
 export interface ImageElement extends BaseElement {
   type: 'image';
-  src: string; // base64 or blob URL
+  /** `asset:<id>` (see platform/assets), or a data URL in old files. */
+  src: string;
+  /** Same picture with its background removed. Shown instead of `src` when set. */
+  cutoutSrc?: string | null;
+  crop?: CropRect | null;
+  mask?: ShapeKind | null;
   filters: ImageFilters;
   flipX: boolean;
   flipY: boolean;
   cornerRadius: number;
+}
+
+export type LineCap = 'none' | 'arrow' | 'dot';
+export type LineDash = 'solid' | 'dashed' | 'dotted';
+
+/** A straight line across the middle of its box: length is `w`, direction is `rotation`. */
+export interface LineElement extends BaseElement {
+  type: 'line';
+  stroke: string;
+  strokeWidth: number;
+  dash: LineDash;
+  startCap: LineCap;
+  endCap: LineCap;
 }
 
 export interface SvgElement extends BaseElement {
@@ -87,13 +148,15 @@ export interface DocumentElement extends BaseElement {
   currentPageIndex: number;
 }
 
-export type Element = ShapeElement | TextElement | ImageElement | SvgElement | DocumentElement;
+export type Element = ShapeElement | TextElement | ImageElement | SvgElement | LineElement | DocumentElement;
 export type ElementType = Element['type'];
 
 export interface Page {
   id: string;
   name?: string;
   background: string;
+  /** Painted instead of `background` when set. */
+  gradient?: GradientStyle | null;
   width?: number;
   height?: number;
   /** Set on imported documents: the page is a vertical strip of paper sheets. */
@@ -159,6 +222,7 @@ export type ElementPatch = Partial<Omit<ShapeElement, 'id' | 'type'>> &
   Partial<Omit<TextElement, 'id' | 'type'>> &
   Partial<Omit<ImageElement, 'id' | 'type'>> &
   Partial<Omit<SvgElement, 'id' | 'type'>> &
+  Partial<Omit<LineElement, 'id' | 'type'>> &
   Partial<Omit<DocumentElement, 'id' | 'type'>>;
 
 export function toPx(value: number, unit: Unit): number {

@@ -4,6 +4,8 @@ import {
   type Doc,
   type Element,
   type ImageElement,
+  type LineCap,
+  type LineElement,
   type ShapeElement,
   type ShapeKind,
   type Size,
@@ -11,6 +13,7 @@ import {
   type TextElement,
 } from './doc';
 import { DEFAULT_FONT } from './fonts';
+import { SHAPE_NAMES } from './shapes';
 import type { SizePreset } from './presets';
 
 /** Random id. Uses crypto.randomUUID when available (secure contexts), else a fallback. */
@@ -33,8 +36,6 @@ export function createDoc(preset: Pick<SizePreset, 'name' | 'width' | 'height' |
     pages: [{ id: newId(), background: '#ffffff', elements: [] }],
   };
 }
-
-const SHAPE_NAMES: Record<ShapeKind, string> = { rect: 'Rectangle', ellipse: 'Ellipse', triangle: 'Triangle' };
 
 /** New shape centered on the page, sized relative to the page. */
 export function createShape(area: Size, shape: ShapeKind, fill = '#8b5cf6'): ShapeElement {
@@ -158,6 +159,53 @@ export function createSvg(area: Size, svgString: string, name = 'Vector Icon', c
     stroke: null,
     strokeWidth: 0,
   };
+}
+
+/** An empty photo frame. Dropping a picture on it fills the shape. */
+export function createFrame(area: Size, mask: ShapeKind): ImageElement {
+  const size = Math.round(Math.min(area.width, area.height) * 0.45);
+  return { ...createImage(area, '', 1, 1, `${SHAPE_NAMES[mask]} frame`), mask, ...centered(area, size, size) };
+}
+
+export function createLine(area: Size, endCap: LineCap = 'none'): LineElement {
+  const strokeWidth = Math.max(2, Math.round(Math.min(area.width, area.height) * 0.006));
+  return {
+    id: newId(),
+    type: 'line',
+    name: endCap === 'arrow' ? 'Arrow' : 'Line',
+    ...centered(area, Math.round(area.width * 0.4), lineBoxHeight(strokeWidth)),
+    rotation: 0,
+    opacity: 1,
+    locked: false,
+    hidden: false,
+    stroke: '#111111',
+    strokeWidth,
+    dash: 'solid',
+    startCap: 'none',
+    endCap,
+  };
+}
+
+/** Lines get a box tall enough for their arrowheads, and to be easy to grab. */
+export function lineBoxHeight(strokeWidth: number): number {
+  return Math.max(16, strokeWidth * 4);
+}
+
+function centered(area: Size, w: number, h: number) {
+  return { x: Math.round((area.width - w) / 2), y: Math.round((area.height - h) / 2), w, h };
+}
+
+/** Copies elements with fresh ids. Copied groups become new groups of their own. */
+export function cloneElements(els: Element[], offset = 20): Element[] {
+  const groups = new Map<string, string>();
+  return els.map((el) => {
+    const copy = cloneElement(el, offset);
+    if (el.groupId) {
+      if (!groups.has(el.groupId)) groups.set(el.groupId, newId());
+      copy.groupId = groups.get(el.groupId);
+    }
+    return copy;
+  });
 }
 
 /** Deep copy with a fresh id, offset so the copy is visible. */

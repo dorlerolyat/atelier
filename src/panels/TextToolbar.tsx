@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { PaintPicker } from '@/components/PaintPicker';
 import { FontPicker } from '@/components/FontPicker';
 import type { TextElement, TextAlign } from '@/model/doc';
 import { useEditor } from '@/editor/store';
@@ -86,15 +87,12 @@ export function TextToolbar({ element }: TextToolbarProps) {
 
       <div className="h-4 w-px bg-ink-800" />
 
-      {/* Text Color */}
-      <label className="flex items-center gap-1 cursor-pointer text-ink-400" title="Text Color">
-        <input
-          type="color"
-          value={element.color}
-          onChange={(e) => updateSelected({ color: e.target.value }, 'color')}
-          className="size-6 cursor-pointer rounded border-0 bg-transparent p-0"
-        />
-      </label>
+      <PaintPicker
+        title="Text Color"
+        color={element.color}
+        gradient={element.gradient}
+        onChange={(color, gradient) => updateSelected({ color, gradient }, 'color')}
+      />
 
       <div className="h-4 w-px bg-ink-800" />
 

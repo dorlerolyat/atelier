@@ -1,9 +1,10 @@
 import type { FabricObject, Textbox } from 'fabric';
 import type { jsPDF } from 'jspdf';
-import type { Doc, Element, Page } from '@/model/doc';
+import type { Doc, Element, ImageElement, Page } from '@/model/doc';
 import { resolveFace, type FontFace } from '@/model/fonts';
 import { fetchFontFile } from './fontFiles';
-import { renderPage, type RenderedPage } from './render';
+import { dataUrlToBlob, getAsset, inlinePictures } from './assets';
+import { rasterToSvg, renderPage, type RenderedPage } from './render';
 import { woffToTtf } from './woff';
 
 /** Page pixels are 96 per inch; PDF points are 72. */
@@ -104,29 +105,47 @@ function textToSvg(obj: Textbox, fontFor: (char: string) => string): string {
   return `<g transform="matrix(${matrix})" opacity="${obj.opacity}">${out.join('')}</g>`;
 }
 
-/** Fallback for anything PDF can't express: a picture of just that element. */
-function rasterToSvg(obj: FabricObject, scale: number): string {
-  const box = obj.getBoundingRect();
-  const src = obj.toCanvasElement({ multiplier: scale }).toDataURL('image/png');
-  return `<image x="${box.left}" y="${box.top}" width="${box.width}" height="${box.height}" preserveAspectRatio="none" xlink:href="${src}"/>`;
-}
-
-function isPlainImage(el: Element): boolean {
-  if (el.type !== 'image') return false;
+async function pictureToSvg(el: ImageElement, obj: FabricObject, scale: number): Promise<string> {
+  const src = el.cutoutSrc || el.src;
+  const type = (await getAsset(src))?.blob.type ?? (src.startsWith('data:') ? dataUrlToBlob(src).type : '');
   const f = el.filters;
-  const unfiltered = !f.brightness && !f.contrast && !f.saturation && !f.blur;
-  // Only formats PDF can hold natively.
-  return unfiltered && !el.cornerRadius && /^data:image\/(png|jpeg)/.test(el.src);
+  const untouched = !(f.brightness || f.contrast || f.saturation || f.blur || el.crop || el.mask || el.cornerRadius);
+  // Whole, unedited photos go in as they are, at full quality. PDF only holds these two formats.
+  if (untouched && !el.shadow && (type === 'image/jpeg' || type === 'image/png')) return inlinePictures(obj.toSVG());
+  const opaque =
+    type === 'image/jpeg' && !el.mask && !el.cornerRadius && !el.shadow && el.rotation === 0 && el.opacity === 1;
+  return rasterToSvg(obj, scale, opaque);
 }
 
 async function elementToSvg(el: Element, obj: FabricObject, fonts: PdfFonts, scale: number): Promise<string> {
+  if (el.type === 'image') return pictureToSvg(el, obj, scale);
   if (el.type === 'text') {
     const face = resolveFace(el.fontFamily, el.fontWeight, el.fontStyle);
-    const fontFor = face && (await fonts.forText(face, el.text));
-    return fontFor ? textToSvg(obj as Textbox, fontFor) : rasterToSvg(obj, scale);
+    const fontFor = !el.gradient && face && (await fonts.forText(face, el.text));
+    if (!fontFor) return rasterToSvg(obj, scale);
+    const letters = textToSvg(obj as Textbox, fontFor);
+    if (!el.shadow && !el.outline?.width) return letters;
+    // Shadow and outline become a picture underneath; the letters on top stay real text.
+    return rasterToSvg(obj, scale) + (el.opacity === 1 ? letters : '');
   }
-  if (el.type === 'shape' || el.type === 'svg' || isPlainImage(el)) return obj.toSVG();
-  return rasterToSvg(obj, scale);
+  if (el.shadow || el.type === 'document') return rasterToSvg(obj, scale);
+  return obj.toSVG();
+}
+
+function backgroundToSvg(page: Page, view: number[], sheet: { top: number; height: number }, width: number): string {
+  const at = `x="${view[0]}" y="${view[1]}" width="${view[2]}" height="${view[3]}"`;
+  if (!page.gradient) return `<rect ${at} fill="${esc(page.background)}"/>`;
+  const { type, angle, stops } = page.gradient;
+  const [cx, cy] = [width / 2, sheet.top + sheet.height / 2];
+  const a = (angle * Math.PI) / 180;
+  const [dx, dy] = [Math.cos(a), Math.sin(a)];
+  const half = (Math.abs(width * dx) + Math.abs(sheet.height * dy)) / 2;
+  const marks = stops.map((s) => `<stop offset="${s.offset}" stop-color="${esc(s.color)}"/>`).join('');
+  const def =
+    type === 'radial'
+      ? `<radialGradient id="page-bg" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${Math.hypot(width, sheet.height) / 2}">${marks}</radialGradient>`
+      : `<linearGradient id="page-bg" gradientUnits="userSpaceOnUse" x1="${cx - dx * half}" y1="${cy - dy * half}" x2="${cx + dx * half}" y2="${cy + dy * half}">${marks}</linearGradient>`;
+  return `<defs>${def}</defs><rect ${at} fill="url(#page-bg)"/>`;
 }
 
 function drawCropMarks(pdf: jsPDF, margin: number, w: number, h: number): void {
@@ -182,7 +201,7 @@ export async function createPdf(doc: Doc, pages: Page[], { bleed, rasterScale }:
         const view = [-marginPx, sheet.top - marginPx, width + marginPx * 2, sheet.height + marginPx * 2];
         const svg =
           `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${view.join(' ')}">` +
-          `<rect x="${view[0]}" y="${view[1]}" width="${view[2]}" height="${view[3]}" fill="${esc(page.background)}"/>` +
+          backgroundToSvg(page, view, sheet, width) +
           `${parts.join('')}</svg>`;
         const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
         await svg2pdf(root, pdf, { x: 0, y: 0, width: format[0], height: format[1] });

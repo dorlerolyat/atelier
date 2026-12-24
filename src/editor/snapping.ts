@@ -1,5 +1,5 @@
-import { Line, Text, type Canvas, type FabricObject } from 'fabric';
-import type { Doc, Page } from '@/model/doc';
+import { Line, Text, type Canvas, type FabricObject, type Transform } from 'fabric';
+import { pageSize, type Doc, type Page } from '@/model/doc';
 
 const SNAP_THRESHOLD = 6;
 const GUIDE_COLOR = '#ec4899'; // Canva vibrant pink guide line
@@ -28,11 +28,10 @@ export class SnapGuideController {
    * Evaluates snap targets for an object being moved or resized on the canvas.
    * Performs Canva-style edge alignment, center alignment, and equal distance gap snapping.
    */
-  handleObjectMoving(target: FabricObject, doc: Doc, page: Page, canvas: Canvas, targetId?: string): void {
+  handleObjectMoving(target: FabricObject, doc: Doc, page: Page, canvas: Canvas, movingIds: string[]): void {
     this.clearGuides(canvas);
 
-    const pageW = page.width ?? doc.width;
-    const pageH = page.height ?? doc.height;
+    const { width: pageW, height: pageH } = pageSize(doc, page);
 
     // Measure bounding box of dragging target
     const objW = target.width * target.scaleX;
@@ -80,7 +79,7 @@ export class SnapGuideController {
     const otherElements: ElementBox[] = [];
 
     for (const el of page.elements) {
-      if (el.locked || el.hidden || el.id === targetId) continue;
+      if (el.locked || el.hidden || movingIds.includes(el.id)) continue;
 
       const left = el.x;
       const right = el.x + el.w;
@@ -196,11 +195,63 @@ export class SnapGuideController {
   }
 
   /**
-   * Snapping support when user resizes an element.
+   * Snaps the edge being dragged to other edges and centers while resizing.
+   * The opposite edge stays where it is.
    */
-  handleObjectScaling(target: FabricObject, doc: Doc, page: Page, canvas: Canvas, targetId?: string): void {
-    // Also clear and refresh guides on resize
-    this.handleObjectMoving(target, doc, page, canvas, targetId);
+  handleObjectScaling(
+    target: FabricObject,
+    transform: Transform,
+    doc: Doc,
+    page: Page,
+    canvas: Canvas,
+    movingIds: string[],
+  ): void {
+    this.clearGuides(canvas);
+    if (target.angle % 360 !== 0) return;
+    const { corner } = transform;
+    const { width: pageW, height: pageH } = pageSize(doc, page);
+    const others = page.elements.filter((e) => !e.hidden && !movingIds.includes(e.id));
+    const [w, h] = [target.width * target.scaleX, target.height * target.scaleY];
+    const nearest = (pos: number, targets: number[]) =>
+      targets.reduce<number | null>(
+        (best, t) =>
+          Math.abs(t - pos) < Math.min(SNAP_THRESHOLD, best === null ? Infinity : Math.abs(best - pos)) ? t : best,
+        null,
+      );
+
+    const dirX = corner.includes('r') ? 1 : corner.includes('l') ? -1 : 0;
+    const dirY = corner.includes('b') && corner !== 'mtr' ? 1 : corner.includes('t') && corner !== 'mtr' ? -1 : 0;
+    const proportional = dirX !== 0 && dirY !== 0;
+    const anchor = target.getPointByOrigin(
+      dirX > 0 ? 'left' : dirX < 0 ? 'right' : 'center',
+      dirY > 0 ? 'top' : dirY < 0 ? 'bottom' : 'center',
+    );
+
+    const x =
+      dirX &&
+      nearest(anchor.x + dirX * w, [0, pageW / 2, pageW, ...others.flatMap((e) => [e.x, e.x + e.w / 2, e.x + e.w])]);
+    const y =
+      dirY &&
+      nearest(anchor.y + dirY * h, [0, pageH / 2, pageH, ...others.flatMap((e) => [e.y, e.y + e.h / 2, e.y + e.h])]);
+    const factorX = dirX && x !== null ? Math.abs(x - anchor.x) / w : null;
+    const factorY = dirY && y !== null ? Math.abs(y - anchor.y) / h : null;
+    const useX = factorX !== null && factorX > 0;
+    const useY = !(proportional && useX) && factorY !== null && factorY > 0;
+    if (!useX && !useY) return;
+
+    if (useX) target.scaleX *= factorX;
+    if (useY) target.scaleY *= factorY;
+    if (proportional) {
+      if (useX) target.scaleY *= factorX;
+      else target.scaleX *= factorY!;
+    }
+    target.setPositionByOrigin(
+      anchor,
+      dirX > 0 ? 'left' : dirX < 0 ? 'right' : 'center',
+      dirY > 0 ? 'top' : dirY < 0 ? 'bottom' : 'center',
+    );
+    if (useX) this.drawVerticalGuide(x as number, 0, pageH, canvas);
+    if (useY) this.drawHorizontalGuide(y as number, 0, pageW, canvas);
   }
 
   /**

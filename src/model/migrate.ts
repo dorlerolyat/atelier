@@ -8,6 +8,8 @@ const V1_IMPORT_NAME = /^(Page \d+ Text Frame|PDF Page \d+)$/;
  * Stories and posters into slices. v2 marks imported documents explicitly.
  * A v1 page only becomes a flow if it holds imported content and its height is
  * exactly a whole number of sheets.
+ *
+ * v3 only adds optional fields and element kinds, so v2 designs need no changes.
  */
 function inferV1Flow(doc: Doc, page: Page): PageFlow | undefined {
   if (!page.elements.some((e) => V1_IMPORT_NAME.test(e.name))) return undefined;
@@ -31,7 +33,7 @@ export function migrateDoc(input: Doc): Doc {
     ...input,
     version: DOC_VERSION,
     pages: input.pages.map((page) => {
-      const flow = page.flow ?? inferV1Flow(input, page);
+      const flow = page.flow ?? (version < 2 ? inferV1Flow(input, page) : undefined);
       return flow ? { ...page, flow } : page;
     }),
   };

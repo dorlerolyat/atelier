@@ -9,9 +9,10 @@ import {
   type Element,
   type ElementId,
   type ElementPatch,
+  type GradientStyle,
   type Page,
 } from '@/model/doc';
-import { cloneElement, newId } from '@/model/factory';
+import { cloneElements, newId } from '@/model/factory';
 import { saveDocToDB } from '@/platform/db';
 
 enablePatches();
@@ -90,6 +91,11 @@ export interface EditorState {
   moveTo: (id: ElementId, index: number) => void;
   arrange: (ids: ElementId[], op: 'forward' | 'backward' | 'front' | 'back') => void;
   selectAll: () => void;
+  /** Picture being repositioned inside its frame, if any. */
+  croppingId: ElementId | null;
+  setCropping: (id: ElementId | null) => void;
+  group: (ids: ElementId[]) => void;
+  ungroup: (ids: ElementId[]) => void;
 
   // Page management
   setActivePage: (pageId: string) => void;
@@ -98,7 +104,7 @@ export interface EditorState {
   duplicatePage: (pageId: string) => void;
   deletePage: (pageId: string) => void;
   movePage: (pageId: string, direction: 'up' | 'down') => void;
-  setPageBackground: (color: string) => void;
+  setPageBackground: (color: string, gradient?: GradientStyle | null) => void;
 
   // Alignment & Distribution
   alignSelected: (op: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => void;
@@ -115,6 +121,14 @@ export function useInsertArea(): Size | null {
   const doc = useEditor((s) => s.doc);
   const page = useEditor(activePage);
   return useMemo(() => (doc && page ? insertArea(doc, page) : null), [doc, page]);
+}
+
+/** Add every other member of the groups these elements belong to. */
+export function withGroupMembers(page: Page, ids: ElementId[]): ElementId[] {
+  const chosen = new Set(ids);
+  const groups = new Set(page.elements.flatMap((e) => (chosen.has(e.id) && e.groupId ? [e.groupId] : [])));
+  if (!groups.size) return ids;
+  return page.elements.filter((e) => chosen.has(e.id) || (e.groupId && groups.has(e.groupId))).map((e) => e.id);
 }
 
 export function selectedElements(s: EditorState): Element[] {
@@ -140,10 +154,11 @@ export const useEditor = create<EditorState>()((set, get) => ({
   future: [],
   zoom: 1,
   clipboard: [],
+  croppingId: null,
 
   openDoc: (doc) => {
     flushSave();
-    set({ doc, activePageId: doc.pages[0]?.id ?? null, selection: [], past: [], future: [] });
+    set({ doc, activePageId: doc.pages[0]?.id ?? null, selection: [], past: [], future: [], croppingId: null });
     void saveDocToDB(doc);
   },
   closeDoc: () => {
@@ -216,6 +231,13 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const cur = get().selection;
     if (cur.length === ids.length && cur.every((id, i) => id === ids[i])) return;
     set({ selection: ids });
+    const { croppingId } = get();
+    if (croppingId && (ids.length !== 1 || ids[0] !== croppingId)) set({ croppingId: null });
+  },
+
+  setCropping: (id) => {
+    if (id) get().setSelection([id]);
+    set({ croppingId: id });
   },
 
   setZoom: (zoom) => set({ zoom }),
@@ -263,7 +285,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const page = activePage(get());
     if (!page || !ids.length) return;
     const want = new Set(ids);
-    const copies = page.elements.filter((e) => want.has(e.id)).map((e) => cloneElement(e));
+    const copies = cloneElements(page.elements.filter((e) => want.has(e.id)));
     get().addElements(copies);
   },
 
@@ -277,7 +299,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   paste: () => {
     const { clipboard } = get();
     if (!clipboard.length) return;
-    const copies = clipboard.map((e) => cloneElement(e));
+    const copies = cloneElements(clipboard);
     get().addElements(copies);
     // Next paste cascades further from the original.
     set({ clipboard: copies });
@@ -320,6 +342,29 @@ export const useEditor = create<EditorState>()((set, get) => ({
     if (page) get().setSelection(page.elements.filter((e) => !e.hidden).map((e) => e.id));
   },
 
+  group: (ids) => {
+    if (ids.length < 2) return;
+    const want = new Set(ids);
+    const groupId = newId();
+    get().commit((_, page) => {
+      // A group sits together in the stack, where its topmost member was.
+      const members = page.elements.filter((e) => want.has(e.id));
+      const top = page.elements.indexOf(members[members.length - 1]!);
+      const below = page.elements.slice(0, top).filter((e) => !want.has(e.id));
+      const above = page.elements.slice(top + 1);
+      for (const el of members) el.groupId = groupId;
+      page.elements = [...below, ...members, ...above];
+    });
+  },
+
+  ungroup: (ids) => {
+    const want = new Set(ids);
+    get().commit((_, page) => {
+      const groups = new Set(page.elements.filter((e) => want.has(e.id)).map((e) => e.groupId));
+      for (const el of page.elements) if (el.groupId && groups.has(el.groupId)) delete el.groupId;
+    });
+  },
+
   // Page management
   setActivePage: (pageId) => {
     const doc = get().doc;
@@ -355,7 +400,8 @@ export const useEditor = create<EditorState>()((set, get) => ({
       height: srcPage.height,
       flow: srcPage.flow,
       name: srcPage.name ? `${srcPage.name} (Copy)` : undefined,
-      elements: srcPage.elements.map((e) => cloneElement(e, 0)),
+      gradient: srcPage.gradient,
+      elements: cloneElements(srcPage.elements, 0),
     };
     get().commit((docDraft) => {
       const idx = docDraft.pages.findIndex((p) => p.id === pageId);
@@ -387,10 +433,11 @@ export const useEditor = create<EditorState>()((set, get) => ({
     });
   },
 
-  setPageBackground: (color) => {
+  setPageBackground: (color, gradient = null) => {
     get().commit((_, page) => {
       page.background = color;
-    });
+      page.gradient = gradient;
+    }, 'page-background');
   },
 
   resizePage: (pageId, width, height, applyToAll = false) => {

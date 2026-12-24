@@ -11,9 +11,8 @@ test('app installs a service worker and works fully offline', async ({ page, con
   await expect(page.getByRole('heading', { name: /what will you design/i })).toBeVisible();
 
   // Wait until the service worker has taken control and precached the app.
-  await page.waitForFunction(async () => {
-    const reg = await navigator.serviceWorker.ready;
-    return !!reg.active;
+  await page.waitForFunction(async () => !!(await navigator.serviceWorker.ready).active, undefined, {
+    timeout: 15_000,
   });
   await expect(page.getByText('Ready offline')).toBeVisible({ timeout: 15_000 });
 

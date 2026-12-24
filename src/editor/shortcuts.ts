@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { controllerRef } from './CanvasController';
 import { activePage, useEditor } from './store';
+import { insertArea } from '@/model/doc';
 import { createShape, createText } from '@/model/factory';
 
 export function useKeyboardShortcuts() {
@@ -43,17 +44,13 @@ export function useKeyboardShortcuts() {
         return;
       }
 
-      // Copy / Paste / Duplicate / Select All
-      if (isMod && key === 'c') {
-        e.preventDefault();
-        const sel = useEditor.getState().selection;
-        if (sel.length) useEditor.getState().copy(sel);
-        return;
-      }
+      // Copy, cut and paste are handled as clipboard events (see clipboard.ts).
 
-      if (isMod && key === 'v') {
+      if (isMod && key === 'g') {
         e.preventDefault();
-        useEditor.getState().paste();
+        const { selection, group, ungroup } = useEditor.getState();
+        if (isShift) ungroup(selection);
+        else group(selection);
         return;
       }
 
@@ -79,7 +76,13 @@ export function useKeyboardShortcuts() {
       }
 
       // Escape -> Deselect
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' || e.key === 'Enter') {
+        const { croppingId, setCropping } = useEditor.getState();
+        if (croppingId) {
+          setCropping(null);
+          return;
+        }
+        if (e.key === 'Enter') return;
         useEditor.getState().setSelection([]);
         return;
       }
@@ -114,9 +117,10 @@ export function useKeyboardShortcuts() {
       if (!isMod && key === 'r') {
         e.preventDefault();
         const state = useEditor.getState();
-        const doc = state.doc;
-        if (doc) {
-          const rect = createShape(doc, 'rect');
+        const page = activePage(state);
+        if (state.doc && page) {
+          const area = insertArea(state.doc, page);
+          const rect = createShape(area, 'rect');
           state.addElements([rect]);
         }
         return;
@@ -126,9 +130,10 @@ export function useKeyboardShortcuts() {
       if (!isMod && key === 't') {
         e.preventDefault();
         const state = useEditor.getState();
-        const doc = state.doc;
-        if (doc) {
-          const textEl = createText(doc, 'heading');
+        const page = activePage(state);
+        if (state.doc && page) {
+          const area = insertArea(state.doc, page);
+          const textEl = createText(area, 'heading');
           state.addElements([textEl]);
         }
         return;
@@ -138,16 +143,17 @@ export function useKeyboardShortcuts() {
       if (!isMod && key === 'c') {
         e.preventDefault();
         const state = useEditor.getState();
-        const doc = state.doc;
-        if (doc) {
-          const circle = createShape(doc, 'ellipse');
+        const page = activePage(state);
+        if (state.doc && page) {
+          const area = insertArea(state.doc, page);
+          const circle = createShape(area, 'ellipse');
           state.addElements([circle]);
         }
         return;
       }
 
       // Lock / Unlock: 'L' key
-      if (key === 'l' && (!isMod || isMod)) {
+      if (key === 'l' && !isMod) {
         const state = useEditor.getState();
         const sel = state.selection;
         const page = activePage(state);

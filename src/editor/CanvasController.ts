@@ -1,27 +1,42 @@
 import {
   ActiveSelection,
   Canvas,
+  FabricImage,
   InteractiveFabricObject,
   Point,
   Rect,
   Shadow,
   Text,
   cache,
+  util,
   type FabricObject,
+  type TFiller,
   type Textbox,
 } from 'fabric';
 import {
   pageSheets,
   pageSize,
-  type DocumentElement,
   type Element,
   type ElementPatch,
+  type ImageElement,
+  type Size,
   type TextElement,
 } from '@/model/doc';
+import { panCrop, type PixelCrop } from '@/model/crop';
 import { isFontReady, loadFont } from '@/model/fonts';
-import { applyElement, createFabricObject, createFabricObjectAsync, readElementPatch } from './fabricAdapter';
+import {
+  applyElement,
+  createFabricObject,
+  createFabricObjectAsync,
+  displayedSrc,
+  getPixelCrop,
+  loadsAsync,
+  readElementPatch,
+  setPixelCrop,
+  toFill,
+} from './fabricAdapter';
 import { SnapGuideController } from './snapping';
-import { activePage, useEditor } from './store';
+import { activePage, useEditor, withGroupMembers } from './store';
 
 // Canva-like selection chrome, applied to every object and multi-selection.
 Object.assign(InteractiveFabricObject.ownDefaults, {
@@ -68,10 +83,15 @@ export class CanvasController {
   /** While true, the zoom follows the container size. Cleared by manual zoom. */
   private autoFit = true;
   private heightSyncQueued = false;
-  /** Suppresses canvas → store selection echo while we set the selection ourselves. */
+  /** Suppresses canvas → store echoes while we set the selection ourselves. */
   private syncingSelection = false;
   private snapGuides = new SnapGuideController();
   private unsubscribe: () => void;
+  /** Group whose members can currently be picked one by one (entered by double-click). */
+  private openGroup: string | null = null;
+  /** Crop at the start of the current drag, while cropping. */
+  private dragStartCrop: PixelCrop | null = null;
+  private removeGroupListener: () => void;
   public onContextMenu?: (data: {
     x: number;
     y: number;
@@ -117,18 +137,29 @@ export class CanvasController {
       }
     });
 
+    // Runs before Fabric's own handler, so a press on one member already grabs the whole group.
+    const wrapper = this.canvas.wrapperEl;
+    const pressGroup = (e: MouseEvent) => this.selectGroupUnder(e);
+    wrapper.addEventListener('mousedown', pressGroup, true);
+    this.removeGroupListener = () => wrapper.removeEventListener('mousedown', pressGroup, true);
+
+    this.canvas.on('mouse:dblclick', ({ e }) => this.onDoubleClick(e as MouseEvent));
+
+    this.canvas.on('after:render', ({ ctx }) => this.drawCropGhost(ctx));
+
     this.canvas.on('object:moving', ({ target }) => {
+      if (this.panCroppedPicture(target)) return;
       const doc = useEditor.getState().doc;
       const page = activePage(useEditor.getState());
       if (doc && page && target) {
-        this.snapGuides.handleObjectMoving(target, doc, page, this.canvas, this.ids.get(target));
+        this.snapGuides.handleObjectMoving(target, doc, page, this.canvas, useEditor.getState().selection);
       }
     });
-    this.canvas.on('object:scaling', ({ target }) => {
+    this.canvas.on('object:scaling', ({ target, transform }) => {
       const doc = useEditor.getState().doc;
       const page = activePage(useEditor.getState());
       if (doc && page && target) {
-        this.snapGuides.handleObjectScaling(target, doc, page, this.canvas, this.ids.get(target));
+        this.snapGuides.handleObjectScaling(target, transform, doc, page, this.canvas, useEditor.getState().selection);
       }
     });
     this.canvas.on('object:rotating', ({ target }) => {
@@ -160,31 +191,11 @@ export class CanvasController {
       const overlappingObjs = this.getOverlappingTargets(scenePoint);
       const overlappingIds = overlappingObjs.map((o) => this.ids.get(o)).filter((id): id is string => !!id);
 
-      const target = opt.target;
-      let targetId: string | null = null;
-
-      if (target && !(target instanceof Rect && this.pageCardObjects.includes(target))) {
-        const id = this.ids.get(target);
-        if (id) {
-          targetId = id;
-          this.withSelectionSync(() => {
-            this.canvas.setActiveObject(target);
-          });
-          useEditor.getState().setSelection([id]);
-          this.canvas.requestRenderAll();
-        }
-      } else if (overlappingIds.length > 0 && overlappingIds[0]) {
-        const chosenId = overlappingIds[0];
-        targetId = chosenId;
-        const obj = this.objects.get(chosenId);
-        if (obj) {
-          this.withSelectionSync(() => {
-            this.canvas.setActiveObject(obj);
-          });
-          useEditor.getState().setSelection([chosenId]);
-          this.canvas.requestRenderAll();
-        }
-      }
+      const hit = this.elementOf(opt.target)?.id ?? overlappingIds[0] ?? null;
+      const { selection, setSelection } = useEditor.getState();
+      // Right-clicking part of the selection keeps it, so the menu can act on all of it.
+      if (hit && !selection.includes(hit)) setSelection(this.expandGroups([hit]));
+      const targetId = hit ?? (opt.target instanceof ActiveSelection ? (selection[0] ?? null) : null);
 
       if (this.onContextMenu) {
         this.onContextMenu({
@@ -207,6 +218,10 @@ export class CanvasController {
       } else if (s.selection !== prev.selection) {
         this.syncSelectionToCanvas();
       }
+      if (s.croppingId !== prev.croppingId) {
+        this.dragStartCrop = null;
+        this.canvas.requestRenderAll();
+      }
     });
     this.reconcile();
   }
@@ -217,6 +232,7 @@ export class CanvasController {
 
   dispose(): void {
     this.unsubscribe();
+    this.removeGroupListener();
     void this.canvas.dispose();
   }
 
@@ -242,10 +258,15 @@ export class CanvasController {
     }
 
     // Page chrome (paper cards) only depends on size + background, so rebuild it only when those change.
-    const chromeKey = `${pageW}x${pageH}|${page.background}|${page.flow ? `${page.flow.sheetHeight}+${page.flow.gap}` : ''}`;
+    const chromeKey = `${pageW}x${pageH}|${page.background}|${page.flow ? `${page.flow.sheetHeight}+${page.flow.gap}` : ''}|${JSON.stringify(page.gradient ?? null)}`;
     if (chromeKey !== this.chromeKey) {
       this.chromeKey = chromeKey;
-      this.rebuildPageChrome(pageW, pageH, page.background || '#FFFFFF', page.flow ? sheets : null);
+      this.rebuildPageChrome(
+        pageW,
+        pageH,
+        toFill(page.background || '#FFFFFF', page.gradient, pageW, sheets[0]!.height),
+        page.flow ? sheets : null,
+      );
     }
 
     // Objects inside a multi-selection have group-relative coordinates. Dissolve it so
@@ -264,10 +285,10 @@ export class CanvasController {
         this.objects.set(el.id, obj);
         this.ids.set(obj, el.id);
         this.canvas.add(obj);
-        if (el.type === 'image' || el.type === 'svg' || el.type === 'document') this.loadAsync(el);
+        if (loadsAsync(el)) this.loadAsync(el);
         if (el.type === 'text') this.loadTextFont(el);
       } else if (prev !== el) {
-        if (el.type === 'document' && (prev as DocumentElement | undefined)?.currentPageIndex !== el.currentPageIndex) {
+        if (prev && displayedSrc(prev) !== displayedSrc(el)) {
           this.loadAsync(el);
         } else {
           applyElement(existing, el);
@@ -326,21 +347,23 @@ export class CanvasController {
   private loadAsync(el: Element): void {
     const token = (this.loadTokens.get(el.id) ?? 0) + 1;
     this.loadTokens.set(el.id, token);
-    void createFabricObjectAsync(el).then((asyncObj) => {
+    void createFabricObjectAsync(el).then(async (asyncObj) => {
+      // Swapping the object under an ongoing drag would break the drag.
+      while (this.canvas._currentTransform) await new Promise((done) => setTimeout(done, 50));
       // Element deleted, or a newer load superseded this one.
       if (this.loadTokens.get(el.id) !== token || !this.objects.has(el.id)) return;
       const latest = this.applied.get(el.id) ?? el;
       if (latest !== el) applyElement(asyncObj, latest);
 
       const old = this.objects.get(el.id)!;
-      const wasActive = this.canvas.getActiveObject() === old;
       const index = this.canvas.getObjects().indexOf(old);
-      this.canvas.remove(old);
+      // Removing an active object makes Fabric clear the selection, which must not reach the store.
+      this.withSelectionSync(() => this.canvas.remove(old));
       this.objects.set(el.id, asyncObj);
       this.ids.set(asyncObj, el.id);
       if (index >= 0) this.canvas.insertAt(index, asyncObj);
       else this.canvas.add(asyncObj);
-      if (wasActive) this.withSelectionSync(() => this.canvas.setActiveObject(asyncObj));
+      if (useEditor.getState().selection.includes(el.id)) this.syncSelectionToCanvas(true);
       this.canvas.requestRenderAll();
     });
   }
@@ -356,7 +379,7 @@ export class CanvasController {
   private rebuildPageChrome(
     pageW: number,
     pageH: number,
-    fill: string,
+    fill: TFiller | string,
     sheets: { top: number; height: number }[] | null,
   ): void {
     for (const bgObj of this.pageCardObjects) this.canvas.remove(bgObj);
@@ -423,7 +446,9 @@ export class CanvasController {
   // ───────────────────────── canvas → store ─────────────────────────
 
   private onModified(target: FabricObject | undefined): void {
-    if (!target) return;
+    // Re-selecting after a commit makes Fabric finish the same drag again. It's already saved.
+    if (!target || this.syncingSelection) return;
+    this.dragStartCrop = null;
     const page = activePage(useEditor.getState());
     if (!page) return;
     const byId = new Map(page.elements.map((e) => [e.id, e]));
@@ -453,7 +478,110 @@ export class CanvasController {
       .getActiveObjects()
       .map((o) => this.ids.get(o))
       .filter((id): id is string => !!id);
-    useEditor.getState().setSelection(ids);
+    useEditor.getState().setSelection(this.expandGroups(ids));
+  }
+
+  // ───────────────────────── groups ─────────────────────────
+
+  private elementOf(obj: FabricObject | undefined): Element | undefined {
+    const id = obj && this.ids.get(obj);
+    return id ? this.applied.get(id) : undefined;
+  }
+
+  /** Picking one member picks its group, unless that group has been opened. */
+  private expandGroups(ids: string[]): string[] {
+    const page = activePage(useEditor.getState());
+    if (!page) return ids;
+    const inside =
+      ids.length > 0 && ids.every((id) => this.openGroup && this.applied.get(id)?.groupId === this.openGroup);
+    if (inside) return ids;
+    this.openGroup = null;
+    return withGroupMembers(page, ids);
+  }
+
+  private selectGroupUnder(e: MouseEvent): void {
+    if (e.button !== 0 || e.shiftKey || e.altKey || e.metaKey) return;
+    const active = this.canvas.getActiveObject();
+    if (active && (active as Textbox).isEditing) return;
+    const { target } = this.canvas.findTarget(e);
+    const el = this.elementOf(target);
+    if (!el?.groupId || el.groupId === this.openGroup) return;
+    useEditor.getState().setSelection(this.expandGroups([el.id]));
+  }
+
+  /** Double-click opens a group to reach one member, or starts cropping a picture. */
+  private onDoubleClick(e: MouseEvent): void {
+    const hit = this.getOverlappingTargets(this.canvas.getScenePoint(e))[0];
+    const el = this.elementOf(hit);
+    if (!el) return;
+    if (el.groupId && el.groupId !== this.openGroup) {
+      this.openGroup = el.groupId;
+      useEditor.getState().setSelection([el.id]);
+      return;
+    }
+    if (el.type === 'image' && el.src && !el.locked) useEditor.getState().setCropping(el.id);
+  }
+
+  /** The photo frame under a screen position, for dropping photos into. */
+  frameAt(e: MouseEvent): ImageElement | null {
+    const hit = this.getOverlappingTargets(this.canvas.getScenePoint(e))[0];
+    const el = this.elementOf(hit);
+    return el?.type === 'image' && (el.mask || !el.src) && !el.locked ? el : null;
+  }
+
+  // ───────────────────────── cropping ─────────────────────────
+
+  private cropTarget(): { obj: FabricImage; el: ImageElement } | null {
+    const id = useEditor.getState().croppingId;
+    const obj = id ? this.objects.get(id) : undefined;
+    const el = id ? this.applied.get(id) : undefined;
+    return obj instanceof FabricImage && el?.type === 'image' ? { obj, el } : null;
+  }
+
+  /** While cropping, dragging slides the picture inside its box instead of moving the box. */
+  private panCroppedPicture(target: FabricObject | undefined): boolean {
+    const crop = this.cropTarget();
+    if (!crop || target !== crop.obj) return false;
+    const { obj, el } = crop;
+    this.dragStartCrop ??= getPixelCrop(obj);
+    const center = new Point(el.x + el.w / 2, el.y + el.h / 2);
+    const moved = new Point(obj.left - center.x, obj.top - center.y).rotate(util.degreesToRadians(-obj.angle));
+    const { scaleX, scaleY } = this.dragStartCrop;
+    const dx = (moved.x / scaleX) * (obj.flipX ? -1 : 1);
+    const dy = (moved.y / scaleY) * (obj.flipY ? -1 : 1);
+    setPixelCrop(obj, panCrop(this.dragStartCrop, obj.getOriginalSize(), dx, dy));
+    obj.set({ left: center.x, top: center.y });
+    obj.setCoords();
+    return true;
+  }
+
+  /** Show the hidden rest of the picture, faded, around the part being kept. */
+  private drawCropGhost(ctx: CanvasRenderingContext2D): void {
+    const crop = this.cropTarget();
+    if (!crop || ctx !== this.canvas.getContext()) return;
+    const { obj } = crop;
+    const natural = obj.getOriginalSize();
+    const { x, y, width, height } = getPixelCrop(obj);
+    const retina = this.canvas.getRetinaScaling();
+    const left = -width / 2 - x;
+    const top = -height / 2 - y;
+    ctx.save();
+    ctx.setTransform(retina, 0, 0, retina, 0, 0);
+    ctx.transform(...this.canvas.viewportTransform);
+    ctx.transform(...obj.calcTransformMatrix());
+    const outside = new Path2D();
+    outside.rect(left, top, natural.width, natural.height);
+    outside.rect(-width / 2, -height / 2, width, height);
+    ctx.clip(outside, 'evenodd');
+    ctx.globalAlpha = 0.35;
+    ctx.drawImage(obj.getElement(), left, top, natural.width, natural.height);
+    ctx.restore();
+  }
+
+  /** Unscaled size of a loaded picture. */
+  naturalSize(id: string): Size | null {
+    const obj = this.objects.get(id);
+    return obj instanceof FabricImage ? obj.getOriginalSize() : null;
   }
 
   private withSelectionSync(fn: () => void): void {

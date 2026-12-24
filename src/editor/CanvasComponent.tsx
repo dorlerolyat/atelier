@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ContextMenu, type ContextMenuData } from '@/components/ContextMenu';
+import { assetRef, getAsset } from '@/platform/assets';
+import { notify, notifyError } from '@/platform/notify';
+import { ASSET_DRAG_TYPE, fillFrame, imageFiles, insertAsset, insertImageFiles } from './insert';
 import { CanvasController, controllerRef } from './CanvasController';
 import { useEditor } from './store';
 
@@ -37,8 +40,38 @@ export function CanvasComponent() {
     };
   }, []);
 
+  const handleDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    const ctrl = controllerRef.current;
+    if (!ctrl) return;
+    const point = ctrl.canvas.getScenePoint(e.nativeEvent);
+    const frame = ctrl.frameAt(e.nativeEvent);
+    const files = imageFiles(e.dataTransfer);
+    const assetId = e.dataTransfer.getData(ASSET_DRAG_TYPE);
+    const other = e.dataTransfer.files.length;
+    try {
+      if (assetId) {
+        const asset = await getAsset(assetRef(assetId));
+        if (asset && frame) fillFrame(frame, asset);
+        else if (asset) insertAsset(asset, point);
+      } else if (files.length) {
+        await insertImageFiles(files, point, frame);
+      } else if (other) {
+        notify('Only pictures can be dropped here. Use Uploads to import a document.');
+      }
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+
   return (
-    <div ref={containerRef} className="relative flex-1 overflow-hidden bg-ink-950">
+    <div
+      ref={containerRef}
+      data-testid="canvas-area"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => void handleDrop(e)}
+      className="relative flex-1 overflow-hidden bg-ink-950"
+    >
       <div className="absolute inset-0 flex items-center justify-center">
         <canvas ref={canvasElRef} />
       </div>

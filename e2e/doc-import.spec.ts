@@ -9,7 +9,7 @@ test.describe('Document Import E2E', () => {
 
     // Click Uploads tab
     await page.getByRole('button', { name: /uploads/i }).click();
-    await expect(page.getByText('Import Document')).toBeVisible();
+    await expect(page.getByText('Import a document')).toBeVisible();
 
     // Set file payload for input[accept*=".md"]
     const filePayload = {

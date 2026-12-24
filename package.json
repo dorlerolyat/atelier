@@ -28,6 +28,7 @@
     "fflate": "^0.8.3",
     "immer": "^11.1.21",
     "jspdf": "^4.2.1",
+    "lucide-react": "^1.96.0",
     "mammoth": "^1.13.0",
     "marked": "^18.0.14",
     "pdfjs-dist": "^6.4.299",

@@ -1,142 +1,143 @@
-import { useState, useRef } from 'react';
-import { useEditor, useInsertArea } from '@/editor/store';
-import { createImage } from '@/model/factory';
+import { useEffect, useRef, useState } from 'react';
+import { FileText, ImagePlus, X } from 'lucide-react';
 import { ImportDocModal } from '@/components/ImportDocModal';
+import { ASSET_DRAG_TYPE, insertAsset, notifyLibraryChanged, onLibraryChanged } from '@/editor/insert';
+import { addAsset, assetRef, listLibrary, removeFromLibrary, resolveSrc, type Asset } from '@/platform/assets';
+import { notifyError } from '@/platform/notify';
 
-interface UploadedAsset {
-  id: string;
-  name: string;
-  src: string;
-  width: number;
-  height: number;
+function Thumbnail({ asset }: { asset: Asset }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    resolveSrc(assetRef(asset.id)).then((u) => live && setUrl(u), console.warn);
+    return () => void (live = false);
+  }, [asset.id]);
+  return url ? <img src={url} alt="" draggable={false} className="size-full object-cover" /> : null;
 }
 
+const dropBox =
+  'flex w-full flex-col items-center gap-1 rounded-xl border border-dashed border-ink-700 bg-ink-950 p-4 text-center transition hover:border-brand-500 hover:bg-ink-900';
+
 export function UploadsPanel() {
-  const area = useInsertArea();
-  const addElements = useEditor((s) => s.addElements);
-  const [assets, setAssets] = useState<UploadedAsset[]>([]);
-  const [pendingDocFile, setPendingDocFile] = useState<File | null>(null);
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [docFile, setDocFile] = useState<File | null>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const docInput = useRef<HTMLInputElement>(null);
 
-  const imageInputRef = useRef<HTMLInputElement>(null);
-  const docInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    let live = true;
+    const refresh = () => void listLibrary().then((list) => live && setAssets(list), notifyError);
+    refresh();
+    const stop = onLibraryChanged(refresh);
+    return () => {
+      live = false;
+      stop();
+    };
+  }, []);
 
-  if (!area) return null;
-
-  const handleImageFiles = (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-
-    Array.from(files).forEach((file) => {
-      if (!file.type.startsWith('image/')) return;
-
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const src = e.target?.result as string;
-        const img = new Image();
-        img.onload = () => {
-          const newAsset: UploadedAsset = {
-            id: Math.random().toString(36).slice(2),
-            name: file.name,
-            src,
-            width: img.naturalWidth || 400,
-            height: img.naturalHeight || 400,
-          };
-          setAssets((prev) => [newAsset, ...prev]);
-        };
-        img.src = src;
-      };
-      reader.readAsDataURL(file);
-    });
+  const upload = async (files: File[]) => {
+    for (const file of files) {
+      try {
+        await addAsset(file, file.name, true);
+      } catch (err) {
+        notifyError(err);
+      }
+    }
+    notifyLibraryChanged();
   };
 
-  const handleDocumentFiles = (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const file = files[0];
-    if (!file) return;
-    setPendingDocFile(file);
-  };
-
-  const handleInsertImage = (asset: UploadedAsset) => {
-    const el = createImage(area, asset.src, asset.width, asset.height, asset.name);
-    addElements([el]);
+  const remove = async (asset: Asset) => {
+    await removeFromLibrary(asset.id);
+    notifyLibraryChanged();
   };
 
   return (
-    <div className="p-4 space-y-4 overflow-y-auto max-h-full text-ink-100 select-none">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-400">Media & Documents</h3>
-
-      {/* Hidden File Inputs */}
+    <div className="h-full space-y-4 overflow-y-auto p-4">
       <input
-        ref={imageInputRef}
+        ref={imageInput}
         type="file"
         accept="image/*"
         multiple
-        onChange={(e) => handleImageFiles(e.target.files)}
         className="hidden"
+        onChange={(e) => {
+          void upload(Array.from(e.target.files ?? []));
+          e.target.value = ''; // Lets the same file be picked again.
+        }}
       />
       <input
-        ref={docInputRef}
+        ref={docInput}
         type="file"
         accept=".pdf,.docx,.md,.txt"
-        onChange={(e) => handleDocumentFiles(e.target.files)}
         className="hidden"
+        onChange={(e) => {
+          setDocFile(e.target.files?.[0] ?? null);
+          e.target.value = '';
+        }}
       />
 
-      {/* Document Import Box */}
-      <div
-        onClick={() => docInputRef.current?.click()}
-        onDragOver={(e) => e.preventDefault()}
+      <button
+        type="button"
+        onClick={() => imageInput.current?.click()}
         onDrop={(e) => {
           e.preventDefault();
-          handleDocumentFiles(e.dataTransfer.files);
+          void upload(Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith('image/')));
         }}
-        className="flex flex-col items-center justify-center rounded-xl border border-brand-500/40 bg-brand-950/30 p-4 text-center transition hover:border-brand-400 hover:bg-brand-900/20 cursor-pointer shadow-xs"
+        className={dropBox}
       >
-        <span className="text-2xl mb-1">📄</span>
-        <span className="text-xs font-bold text-brand-300">Import Document</span>
-        <span className="mt-1 text-[10px] text-ink-400">Upload PDF, Word (.docx), Markdown (.md), or TXT</span>
-      </div>
+        <ImagePlus size={20} className="text-brand-300" />
+        <span className="text-xs font-semibold text-white">Upload images</span>
+        <span className="text-[11px] text-ink-400">Or drop and paste them right onto the page</span>
+      </button>
 
-      {/* Image Upload Box */}
-      <div
-        onClick={() => imageInputRef.current?.click()}
-        onDragOver={(e) => e.preventDefault()}
+      <button
+        type="button"
+        onClick={() => docInput.current?.click()}
         onDrop={(e) => {
           e.preventDefault();
-          handleImageFiles(e.dataTransfer.files);
+          setDocFile(e.dataTransfer.files[0] ?? null);
         }}
-        className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-ink-700 bg-ink-950 p-5 text-center transition hover:border-ink-500 hover:bg-ink-900 cursor-pointer"
+        className={dropBox}
       >
-        <span className="text-xl mb-1">🖼️</span>
-        <span className="text-xs font-semibold text-white">Upload Images</span>
-        <span className="mt-1 text-[10px] text-ink-500">PNG, JPG, SVG, WebP</span>
-      </div>
+        <FileText size={20} className="text-brand-300" />
+        <span className="text-xs font-semibold text-white">Import a document</span>
+        <span className="text-[11px] text-ink-400">PDF, Word, Markdown or text</span>
+      </button>
 
-      {/* Asset Gallery */}
-      <div className="space-y-2">
-        <h4 className="text-[11px] font-semibold text-ink-400">Your Uploads ({assets.length})</h4>
+      <section>
+        <h3 className="mb-2 text-xs font-semibold text-ink-300">Your images</h3>
         {assets.length === 0 ? (
-          <div className="rounded-lg bg-ink-950 p-4 text-center text-xs text-ink-500">No uploaded images yet.</div>
+          <p className="text-xs text-ink-400">Images you add are kept here, on this device, for all your designs.</p>
         ) : (
           <div className="grid grid-cols-2 gap-2">
             {assets.map((asset) => (
-              <button
-                key={asset.id}
-                onClick={() => handleInsertImage(asset)}
-                className="group relative flex aspect-square overflow-hidden rounded-lg bg-ink-950 ring-1 ring-ink-800 transition hover:ring-brand-500"
-              >
-                <img
-                  src={asset.src}
-                  alt={asset.name}
-                  className="size-full object-cover transition group-hover:scale-105"
-                />
-              </button>
+              <div key={asset.id} className="group relative">
+                <button
+                  type="button"
+                  draggable
+                  title={asset.name}
+                  aria-label={`Add ${asset.name}`}
+                  onClick={() => insertAsset(asset)}
+                  onDragStart={(e) => e.dataTransfer.setData(ASSET_DRAG_TYPE, asset.id)}
+                  className="block aspect-square w-full overflow-hidden rounded-lg bg-ink-950 ring-1 ring-ink-800 transition hover:ring-brand-500"
+                >
+                  <Thumbnail asset={asset} />
+                </button>
+                <button
+                  type="button"
+                  title="Remove from uploads (designs keep it)"
+                  aria-label={`Remove ${asset.name} from uploads`}
+                  onClick={() => void remove(asset)}
+                  className="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-white opacity-0 transition hover:bg-red-600 focus:opacity-100 group-hover:opacity-100"
+                >
+                  <X size={12} />
+                </button>
+              </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Document Import Modal */}
-      <ImportDocModal file={pendingDocFile} onClose={() => setPendingDocFile(null)} />
+      <ImportDocModal file={docFile} onClose={() => setDocFile(null)} />
     </div>
   );
 }

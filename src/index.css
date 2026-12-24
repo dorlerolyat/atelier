@@ -6,11 +6,17 @@
   --color-ink-900: #16161e;
   --color-ink-800: #1f1f2a;
   --color-ink-700: #2a2a38;
-  --color-ink-500: #6b6b80;
+  --color-ink-600: #3f3f52;
+  --color-ink-500: #82829a;
+  --color-ink-400: #9c9cb2;
   --color-ink-300: #b4b4c4;
+  --color-ink-200: #d4d4de;
+  --color-ink-100: #f0f0f5;
+  --color-brand-300: #c4b5fd;
   --color-brand-400: #a78bfa;
   --color-brand-500: #8b5cf6;
   --color-brand-600: #7c3aed;
+  --color-brand-700: #6d28d9;
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 

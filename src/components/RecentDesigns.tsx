@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import type { Doc } from '@/model/doc';
 import { useEditor } from '@/editor/store';
+import { externalizeImages } from '@/platform/assets';
 import { deleteDocFromDB, duplicateDocInDB, listDocsFromDB, saveDocToDB, withFreeId } from '@/platform/db';
 import { downloadAtelierFile, parseAtelierFile } from '@/platform/fileIO';
 
@@ -46,8 +47,8 @@ export function RecentDesigns() {
     setNow(Date.now());
   };
 
-  const handleOpen = (doc: Doc) => {
-    openDoc(doc);
+  const handleOpen = async (doc: Doc) => {
+    openDoc(await externalizeImages(doc));
   };
 
   const handleDuplicate = async (doc: Doc) => {
@@ -63,7 +64,7 @@ export function RecentDesigns() {
   };
 
   const handleExport = (doc: Doc) => {
-    downloadAtelierFile(doc);
+    void downloadAtelierFile(doc);
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -116,7 +117,7 @@ export function RecentDesigns() {
               key={d.id}
               className="group flex flex-col justify-between rounded-xl bg-ink-900 p-4 text-left ring-1 ring-ink-800 transition hover:ring-brand-500/60"
             >
-              <div className="cursor-pointer" onClick={() => handleOpen(d)}>
+              <div className="cursor-pointer" onClick={() => void handleOpen(d)}>
                 <div className="mb-3 flex aspect-video items-center justify-center rounded-lg bg-ink-950 p-2 ring-1 ring-ink-800 transition group-hover:scale-[1.02]">
                   <div
                     className="size-full rounded-sm shadow-inner flex items-center justify-center text-[10px] text-ink-500"
@@ -138,7 +139,7 @@ export function RecentDesigns() {
               <div className="mt-4 flex items-center justify-between border-t border-ink-800 pt-3 text-xs">
                 <button
                   type="button"
-                  onClick={() => handleOpen(d)}
+                  onClick={() => void handleOpen(d)}
                   className="font-medium text-brand-400 hover:text-brand-300"
                 >
                   Edit

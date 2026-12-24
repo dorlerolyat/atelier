@@ -1,6 +1,7 @@
 import { lexer } from 'marked';
 import type { DocumentElement, Element, Page } from '@/model/doc';
 import { newId } from '@/model/factory';
+import { addAsset, assetRef } from './assets';
 
 // pdfjs and mammoth are large and only needed when importing, so load them on demand.
 let pdfjsPromise: Promise<typeof import('pdfjs-dist')> | null = null;
@@ -15,6 +16,12 @@ function loadPdfjs(): Promise<typeof import('pdfjs-dist')> {
 
 async function loadMammoth() {
   return (await import('mammoth')).default;
+}
+
+async function storeCanvas(canvas: HTMLCanvasElement, name: string): Promise<string> {
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('A page of this document is too large to import.');
+  return assetRef((await addAsset(blob, name, false)).id);
 }
 
 export interface ImportedDocumentResult {
@@ -385,7 +392,7 @@ export async function parsePdfToDocumentPage(
 
     if (ctx) {
       await pdfPage.render({ canvasContext: ctx, viewport, canvas }).promise;
-      const dataUrl = canvas.toDataURL('image/png');
+      const src = await storeCanvas(canvas, `PDF Page ${pageNum}`);
 
       const topY = pageIdx * (docHeight + pageGap);
       elements.push({
@@ -400,7 +407,7 @@ export async function parsePdfToDocumentPage(
         opacity: 1,
         locked: false,
         hidden: false,
-        src: dataUrl,
+        src,
         flipX: false,
         flipY: false,
         cornerRadius: 0,
@@ -447,7 +454,7 @@ export async function parseDocumentToContainer(
   canvasHeight = 1080,
 ): Promise<DocumentElement> {
   const name = file.name.toLowerCase();
-  const pageDataUrls: string[] = [];
+  const pageRefs: string[] = [];
 
   let fileType: 'pdf' | 'docx' | 'md' | 'txt';
   let boxWidth = Math.round(canvasWidth * 0.75);
@@ -475,7 +482,7 @@ export async function parseDocumentToContainer(
       const ctx = canvas.getContext('2d');
       if (ctx) {
         await pdfPage.render({ canvasContext: ctx, viewport, canvas }).promise;
-        pageDataUrls.push(canvas.toDataURL('image/png'));
+        pageRefs.push(await storeCanvas(canvas, file.name));
       }
     }
   } else {
@@ -490,7 +497,7 @@ export async function parseDocumentToContainer(
     const { renderPageSheets } = await import('./render');
     for (const p of pages) {
       for (const canvas of await renderPageSheets({ width: canvasWidth, height: canvasHeight }, p, 1.5)) {
-        pageDataUrls.push(canvas.toDataURL('image/png'));
+        pageRefs.push(await storeCanvas(canvas, file.name));
       }
     }
   }
@@ -509,7 +516,7 @@ export async function parseDocumentToContainer(
     opacity: 1,
     locked: false,
     hidden: false,
-    pages: pageDataUrls,
+    pages: pageRefs,
     currentPageIndex: 0,
   };
 }
