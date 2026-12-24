@@ -164,9 +164,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const entry = past[past.length - 1];
     if (!doc || !entry) return;
     const next = applyPatches(doc, entry.inverse);
-    const nextActivePageId = next.pages.some((p) => p.id === activePageId)
-      ? activePageId
-      : (next.pages[0]?.id ?? null);
+    const nextActivePageId = next.pages.some((p) => p.id === activePageId) ? activePageId : (next.pages[0]?.id ?? null);
     set({
       doc: next,
       activePageId: nextActivePageId,
@@ -182,9 +180,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const entry = future[future.length - 1];
     if (!doc || !entry) return;
     const next = applyPatches(doc, entry.patches);
-    const nextActivePageId = next.pages.some((p) => p.id === activePageId)
-      ? activePageId
-      : (next.pages[0]?.id ?? null);
+    const nextActivePageId = next.pages.some((p) => p.id === activePageId) ? activePageId : (next.pages[0]?.id ?? null);
     set({
       doc: next,
       activePageId: nextActivePageId,

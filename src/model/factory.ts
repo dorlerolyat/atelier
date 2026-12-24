@@ -215,4 +215,3 @@ export function createDefaultText(x: number, y: number, text = 'Heading Text'): 
     letterSpacing: 0,
   };
 }
-

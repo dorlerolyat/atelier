@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { activePage, useEditor } from '@/editor/store';
 
 interface ResizeModalProps {
@@ -24,22 +24,21 @@ const PRESET_SIZES: PresetSize[] = [
 ];
 
 export function ResizeModal({ isOpen, onClose }: ResizeModalProps) {
+  const pageId = useEditor((s) => s.activePageId);
+  // Remount per open/page so the inputs always start from the current page size.
+  return isOpen ? <ResizeDialog key={pageId} onClose={onClose} /> : null;
+}
+
+function ResizeDialog({ onClose }: Pick<ResizeModalProps, 'onClose'>) {
   const doc = useEditor((s) => s.doc);
   const page = useEditor(activePage);
   const resizePage = useEditor((s) => s.resizePage);
 
-  const [width, setWidth] = useState<number>(810);
-  const [height, setHeight] = useState<number>(1080);
+  const [width, setWidth] = useState<number>(page?.width ?? doc?.width ?? 1080);
+  const [height, setHeight] = useState<number>(page?.height ?? doc?.height ?? 1080);
   const [applyToAll, setApplyToAll] = useState<boolean>(true);
 
-  useEffect(() => {
-    if (page && doc) {
-      setWidth(page.width ?? doc.width);
-      setHeight(page.height ?? doc.height);
-    }
-  }, [page, doc, isOpen]);
-
-  if (!isOpen || !doc || !page) return null;
+  if (!doc || !page) return null;
 
   const handleApply = () => {
     if (width > 0 && height > 0) {

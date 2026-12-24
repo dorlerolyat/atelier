@@ -15,6 +15,7 @@
     "format:check": "prettier --check .",
     "icons": "node scripts/gen-icons.mjs",
     "check:offline": "node scripts/check-offline.mjs",
+    "test": "vitest run",
     "test:e2e": "playwright test"
   },
   "dependencies": {

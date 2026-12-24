@@ -216,7 +216,7 @@ export class SnapGuideController {
     ];
     const MAJOR_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315, 360];
 
-    const currentAngle = (Math.round(target.angle) % 360 + 360) % 360;
+    const currentAngle = ((Math.round(target.angle) % 360) + 360) % 360;
 
     let nearestAngle = currentAngle;
     let minDiff = 5;
@@ -233,7 +233,7 @@ export class SnapGuideController {
       target.set({ angle: nearestAngle });
     }
 
-    const displayAngle = (Math.round(target.angle) % 360 + 360) % 360;
+    const displayAngle = ((Math.round(target.angle) % 360) + 360) % 360;
     const isMajor = MAJOR_ANGLES.includes(displayAngle);
 
     // Draw alignment guide line for major cardinal/diagonal angles

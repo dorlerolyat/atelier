@@ -101,9 +101,7 @@ export function LeftSidebar() {
             <div className="p-6 text-center text-xs text-ink-400 space-y-3">
               <span className="text-2xl block">📍</span>
               <div className="font-semibold text-white">Layers Panel Pinned</div>
-              <div className="text-ink-500 text-[11px]">
-                The Layers menu is pinned to the side panel on the right.
-              </div>
+              <div className="text-ink-500 text-[11px]">The Layers menu is pinned to the side panel on the right.</div>
               <button
                 type="button"
                 onClick={togglePinLayers}

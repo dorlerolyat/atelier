@@ -121,7 +121,11 @@ export async function runExport(doc: Doc, _controller: CanvasController, options
       const { default: jsPDF } = await import('jspdf');
       const first = sheets[0]!;
       const orient = (w: number, h: number) => (w >= h ? 'landscape' : 'portrait');
-      const pdf = new jsPDF({ orientation: orient(first.width, first.height), unit: 'pt', format: [first.width, first.height] });
+      const pdf = new jsPDF({
+        orientation: orient(first.width, first.height),
+        unit: 'pt',
+        format: [first.width, first.height],
+      });
       sheets.forEach((sheet, i) => {
         if (i > 0) pdf.addPage([sheet.width, sheet.height], orient(sheet.width, sheet.height));
         pdf.addImage(rasterize(sheet, options.scale), 'PNG', 0, 0, sheet.width, sheet.height);
@@ -134,7 +138,10 @@ export async function runExport(doc: Doc, _controller: CanvasController, options
     const mime = options.format === 'jpg' ? 'image/jpeg' : 'image/png';
     const quality = options.format === 'jpg' ? options.jpgQuality : undefined;
     if (sheets.length === 1) {
-      downloadBlob(await canvasToBlob(rasterize(sheets[0]!, options.scale), mime, quality), `${name}.${options.format}`);
+      downloadBlob(
+        await canvasToBlob(rasterize(sheets[0]!, options.scale), mime, quality),
+        `${name}.${options.format}`,
+      );
       return;
     }
     const entries: Record<string, Uint8Array> = {};

@@ -121,7 +121,9 @@ export function TopBar() {
             title="Resize Page & Canvas Dimensions"
           >
             <span>📐</span>
-            <span>Resize ({currentW}×{currentH}px)</span>
+            <span>
+              Resize ({currentW}×{currentH}px)
+            </span>
           </button>
         </div>
 
@@ -290,4 +292,3 @@ export function TopBar() {
     </>
   );
 }
-

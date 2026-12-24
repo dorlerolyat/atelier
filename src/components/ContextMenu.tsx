@@ -203,7 +203,9 @@ export function ContextMenu({ menuData, onClose }: ContextMenuProps) {
         <>
           {/* Element Selection Context Actions */}
           <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-500 border-b border-ink-800 mb-1">
-            {selectedObjs.length === 1 ? targetElement?.name || 'Selected Element' : `${selectedObjs.length} Elements Selected`}
+            {selectedObjs.length === 1
+              ? targetElement?.name || 'Selected Element'
+              : `${selectedObjs.length} Elements Selected`}
           </div>
 
           <button
@@ -211,7 +213,10 @@ export function ContextMenu({ menuData, onClose }: ContextMenuProps) {
             onClick={handleCut}
             className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 hover:bg-ink-800 hover:text-white"
           >
-            <span className="flex items-center gap-2"><span>✂️</span><span>Cut</span></span>
+            <span className="flex items-center gap-2">
+              <span>✂️</span>
+              <span>Cut</span>
+            </span>
             <kbd className="text-[10px] text-ink-500">Ctrl+X</kbd>
           </button>
 
@@ -220,7 +225,10 @@ export function ContextMenu({ menuData, onClose }: ContextMenuProps) {
             onClick={handleCopy}
             className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 hover:bg-ink-800 hover:text-white"
           >
-            <span className="flex items-center gap-2"><span>📋</span><span>Copy</span></span>
+            <span className="flex items-center gap-2">
+              <span>📋</span>
+              <span>Copy</span>
+            </span>
             <kbd className="text-[10px] text-ink-500">Ctrl+C</kbd>
           </button>
 
@@ -229,7 +237,10 @@ export function ContextMenu({ menuData, onClose }: ContextMenuProps) {
             onClick={handleDuplicate}
             className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 hover:bg-ink-800 hover:text-white"
           >
-            <span className="flex items-center gap-2"><span>📄</span><span>Duplicate</span></span>
+            <span className="flex items-center gap-2">
+              <span>📄</span>
+              <span>Duplicate</span>
+            </span>
             <kbd className="text-[10px] text-ink-500">Ctrl+D</kbd>
           </button>
 
@@ -238,7 +249,10 @@ export function ContextMenu({ menuData, onClose }: ContextMenuProps) {
             onClick={handleDelete}
             className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-red-400 hover:bg-red-500/20 hover:text-red-300"
           >
-            <span className="flex items-center gap-2"><span>🗑️</span><span>Delete</span></span>
+            <span className="flex items-center gap-2">
+              <span>🗑️</span>
+              <span>Delete</span>
+            </span>
             <kbd className="text-[10px] text-red-500/70">Del</kbd>
           </button>
 
@@ -332,7 +346,10 @@ export function ContextMenu({ menuData, onClose }: ContextMenuProps) {
             onClick={handlePaste}
             className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 hover:bg-ink-800 hover:text-white disabled:opacity-40"
           >
-            <span className="flex items-center gap-2"><span>📋</span><span>Paste Here</span></span>
+            <span className="flex items-center gap-2">
+              <span>📋</span>
+              <span>Paste Here</span>
+            </span>
             <kbd className="text-[10px] text-ink-500">Ctrl+V</kbd>
           </button>
 

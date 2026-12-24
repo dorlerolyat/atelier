@@ -69,6 +69,8 @@ test('quick-exports the current page as PDF from the dropdown', async ({ page })
   await page.getByRole('button', { name: 'PDF', exact: true }).first().click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/\.pdf$/);
-  const head = Buffer.concat(await (await download.createReadStream()).toArray()).subarray(0, 5).toString();
+  const head = Buffer.concat(await (await download.createReadStream()).toArray())
+    .subarray(0, 5)
+    .toString();
   expect(head).toBe('%PDF-');
 });

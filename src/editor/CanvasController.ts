@@ -1,4 +1,14 @@
-import { ActiveSelection, Canvas, InteractiveFabricObject, Point, Rect, Shadow, Text, type FabricObject, type Textbox } from 'fabric';
+import {
+  ActiveSelection,
+  Canvas,
+  InteractiveFabricObject,
+  Point,
+  Rect,
+  Shadow,
+  Text,
+  type FabricObject,
+  type Textbox,
+} from 'fabric';
 import type { DocumentElement, Element, ElementPatch } from '@/model/doc';
 import { applyElement, createFabricObject, createFabricObjectAsync, readElementPatch } from './fabricAdapter';
 import { SnapGuideController } from './snapping';
@@ -54,7 +64,14 @@ export class CanvasController {
   private syncingSelection = false;
   private snapGuides = new SnapGuideController();
   private unsubscribe: () => void;
-  public onContextMenu?: (data: { x: number; y: number; canvasX: number; canvasY: number; targetId: string | null; overlappingIds?: string[] }) => void;
+  public onContextMenu?: (data: {
+    x: number;
+    y: number;
+    canvasX: number;
+    canvasY: number;
+    targetId: string | null;
+    overlappingIds?: string[];
+  }) => void;
 
   constructor(el: HTMLCanvasElement) {
     this.canvas = new Canvas(el, {
@@ -458,7 +475,9 @@ export class CanvasController {
   // ───────────────────────── queries ─────────────────────────
 
   getOverlappingTargets(scenePoint: Point): FabricObject[] {
-    const objects = this.canvas.getObjects().filter((o): o is FabricObject => !!o && o.visible && !(o instanceof Rect && this.pageCardObjects.includes(o)));
+    const objects = this.canvas
+      .getObjects()
+      .filter((o): o is FabricObject => !!o && o.visible && !(o instanceof Rect && this.pageCardObjects.includes(o)));
     const hits: FabricObject[] = [];
     for (let i = objects.length - 1; i >= 0; i--) {
       const obj = objects[i];

@@ -364,7 +364,9 @@ export function PageBar({ viewMode = 'canvas', onToggleViewMode }: PageBarProps)
                 >
                   <span className="text-xl">➕</span>
                   <div>
-                    <div className="text-xs font-bold text-white">Same Size ({doc.width}×{doc.height}px)</div>
+                    <div className="text-xs font-bold text-white">
+                      Same Size ({doc.width}×{doc.height}px)
+                    </div>
                     <div className="text-[10px] text-ink-400">Match current project canvas dimensions</div>
                   </div>
                 </button>
