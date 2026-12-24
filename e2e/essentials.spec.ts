@@ -38,9 +38,10 @@ async function deliver(page: Page, kind: 'drop' | 'paste', png: Buffer, at = { x
         new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'photo.png', { type: 'image/png' }),
       );
       if (kind === 'paste') {
-        document.body.dispatchEvent(
-          new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
-        );
+        const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+        // Firefox leaves files out of clipboard data given to the constructor.
+        Object.defineProperty(paste, 'clipboardData', { value: data });
+        document.body.dispatchEvent(paste);
         return;
       }
       document

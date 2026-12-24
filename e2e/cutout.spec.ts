@@ -15,7 +15,9 @@ async function addPhoto(page: Page) {
   await page.evaluate((b64) => {
     const data = new DataTransfer();
     data.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'cup.jpg', { type: 'image/jpeg' }));
-    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: data }); // Firefox drops files given to the constructor.
+    document.body.dispatchEvent(paste);
   }, photo);
 }
 

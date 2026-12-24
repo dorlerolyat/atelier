@@ -7,6 +7,9 @@ import { activePage, useEditor } from './store';
 /** Marks clipboard contents as ours, so pasting something newer from another app wins. */
 const MARKER = 'application/x-atelier';
 
+/** The text we last copied. Some browsers drop the marker, so this recognizes our copy without it. */
+let copiedText: string | null = null;
+
 function isTyping(target: EventTarget | null): boolean {
   if (controllerRef.current?.isEditingText()) return true;
   const el = target instanceof HTMLElement ? target : null;
@@ -21,8 +24,9 @@ function onCopy(e: ClipboardEvent): void {
   const texts = (activePage(state)?.elements ?? []).flatMap((el) =>
     el.type === 'text' && state.selection.includes(el.id) ? [el.text] : [],
   );
+  copiedText = texts.join('\n\n');
   e.clipboardData.setData(MARKER, '1');
-  e.clipboardData.setData('text/plain', texts.join('\n\n'));
+  e.clipboardData.setData('text/plain', copiedText);
   e.preventDefault();
   if (e.type === 'cut') state.deleteElements(state.selection);
 }
@@ -32,9 +36,12 @@ function onPaste(e: ClipboardEvent): void {
   e.preventDefault();
   const files = imageFiles(e.clipboardData);
   const state = useEditor.getState();
-  if (e.clipboardData.types.includes(MARKER) && state.clipboard.length) state.paste();
+  const text = e.clipboardData.getData('text/plain');
+  // Windows may hand back text with different line endings.
+  const ours = e.clipboardData.types.includes(MARKER) || (!files.length && text.replace(/\r\n/g, '\n') === copiedText);
+  if (ours && state.clipboard.length) state.paste();
   else if (files.length) insertImageFiles(files).catch(notifyError);
-  else insertPlainText(e.clipboardData.getData('text/plain'));
+  else insertPlainText(text);
 }
 
 /** Copy from menus, through the same path as the keyboard shortcut. */

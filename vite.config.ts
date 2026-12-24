@@ -37,6 +37,8 @@ function cspPlugin(): Plugin {
 }
 
 export default defineConfig({
+  // Relative addresses, so the build works at the top of a domain or in any folder.
+  base: './',
   plugins: [
     react(),
     tailwindcss(),
@@ -71,7 +73,7 @@ export default defineConfig({
       injectManifest: {
         // Everything the app needs to run offline. The background-removal runtime (.wasm)
         // and model are large, so they are fetched and cached the first time they're used.
-        globPatterns: ['**/*.{js,mjs,css,html,svg,png,jpg,webp,woff,json}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,jpg,webp,woff,json,txt}'],
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
       },
     }),

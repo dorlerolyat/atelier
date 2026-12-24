@@ -8,8 +8,8 @@ import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { cutStrip, estimateEdgeColors } from '@/platform/matting';
 
 export type CutoutRequest =
-  /** Find the subject and cut it out. */
-  | { id: number; kind: 'cut'; picture: ImageBitmap }
+  /** Find the subject and cut it out. `models` is the full address of the folder with the model. */
+  | { id: number; kind: 'cut'; picture: ImageBitmap; models: string }
   /** Cut along a mask drawn by hand. Only its transparency is used. */
   | { id: number; kind: 'apply'; picture: ImageBitmap; mask: ImageBitmap };
 
@@ -26,7 +26,6 @@ interface Manifest {
 const SIZE = 1024;
 const WASM_BYTES = 14_800_000; // Only used to show progress.
 const CACHE = 'atelier-cutout-v1';
-const MODELS = `${import.meta.env.BASE_URL}models/`;
 
 const reply = (message: CutoutReply) => self.postMessage(message);
 
@@ -38,9 +37,9 @@ function canvas2d(width: number, height: number): OffscreenCanvasRenderingContex
 
 // ───────────────────────── downloading ─────────────────────────
 
-async function readManifest(): Promise<Manifest> {
+async function readManifest(models: string): Promise<Manifest> {
   try {
-    return (await (await fetch(`${MODELS}cutout.json`)).json()) as Manifest;
+    return (await (await fetch(`${models}cutout.json`)).json()) as Manifest;
   } catch {
     throw new Error("Background removal isn't available in this copy of Atelier.");
   }
@@ -108,8 +107,8 @@ async function forgetOldFiles(current: string[]): Promise<void> {
 type Progress = (phase: 'download' | 'prepare' | 'cut', fraction: number) => void;
 let session: Promise<ort.InferenceSession> | null = null;
 
-async function loadSession(onProgress: Progress): Promise<ort.InferenceSession> {
-  const manifest = await readManifest();
+async function loadSession(models: string, onProgress: Progress): Promise<ort.InferenceSession> {
+  const manifest = await readManifest(models);
   const total = manifest.bytes + WASM_BYTES;
   let received = 0;
   const onBytes = (count: number) => onProgress('download', Math.min(1, (received += count) / total));
@@ -118,10 +117,10 @@ async function loadSession(onProgress: Progress): Promise<ort.InferenceSession> 
   const model = new Uint8Array(manifest.bytes);
   let at = 0;
   for (const part of manifest.parts) {
-    model.set(await getFile(MODELS + part.file, onBytes, part.sha256), at);
+    model.set(await getFile(models + part.file, onBytes, part.sha256), at);
     at += part.bytes;
   }
-  void forgetOldFiles([wasmUrl, ...manifest.parts.map((p) => MODELS + p.file)]).catch(console.warn);
+  void forgetOldFiles([wasmUrl, ...manifest.parts.map((p) => models + p.file)]).catch(console.warn);
 
   onProgress('prepare', 0);
   ort.env.wasm.wasmBinary = wasm.buffer;
@@ -138,8 +137,8 @@ async function loadSession(onProgress: Progress): Promise<ort.InferenceSession> 
 }
 
 /** Transparency of every pixel of a SIZE × SIZE version of the picture. */
-async function findSubject(picture: ImageBitmap, onProgress: Progress): Promise<Uint8ClampedArray> {
-  session ??= loadSession(onProgress);
+async function findSubject(picture: ImageBitmap, models: string, onProgress: Progress): Promise<Uint8ClampedArray> {
+  session ??= loadSession(models, onProgress);
   const model = await session.catch((err: unknown) => {
     session = null; // Allow another try.
     throw err;
@@ -224,7 +223,9 @@ self.onmessage = async ({ data }: MessageEvent<CutoutRequest>) => {
       blob = await cut(picture, data.mask);
       data.mask.close();
     } else {
-      const alpha = await findSubject(picture, (phase, fraction) => reply({ id, type: 'progress', phase, fraction }));
+      const alpha = await findSubject(picture, data.models, (phase, fraction) =>
+        reply({ id, type: 'progress', phase, fraction }),
+      );
       const found = alpha.reduce((sum, a) => sum + (a > 127 ? 1 : 0), 0) / alpha.length;
       if (found < 0.002) throw new Error("Couldn't find a clear subject in this picture.");
       blob = await cut(picture, maskCanvas(alpha));

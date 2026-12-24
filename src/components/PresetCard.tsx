@@ -21,7 +21,7 @@ export function PresetCard({ preset, onSelect }: { preset: SizePreset; onSelect:
       </div>
       <div className="w-full text-center">
         <div className="truncate text-sm font-medium">{preset.name}</div>
-        <div className="text-xs text-ink-500">{formatSize(preset)}</div>
+        <div className="text-xs text-ink-400">{formatSize(preset)}</div>
       </div>
     </button>
   );

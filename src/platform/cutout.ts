@@ -90,7 +90,8 @@ async function loadBitmap(src: string): Promise<ImageBitmap> {
 /** The picture with everything but its subject made transparent. */
 export async function cutOutSubject(src: string, onProgress: Job['onProgress']): Promise<Blob> {
   const picture = await loadBitmap(src);
-  return send({ kind: 'cut', picture }, [picture], onProgress);
+  const models = new URL('models/', document.baseURI).href;
+  return send({ kind: 'cut', picture, models }, [picture], onProgress);
 }
 
 /** The picture cut along a hand-edited mask. */

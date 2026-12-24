@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { controllerRef } from '@/editor/CanvasController';
 import { activePage, useEditor } from '@/editor/store';
-import { pageSize } from '@/model/doc';
+import { pageSize, type Page } from '@/model/doc';
 import { runExport, type ExportFormat } from '@/platform/export';
 import { notifyError } from '@/platform/notify';
 import { Dialog } from './Dialog';
@@ -17,12 +17,16 @@ const FORMATS: Record<ExportFormat, string> = {
 
 const check = 'flex cursor-pointer items-center gap-2 text-ink-200';
 
+/** A page with nothing on it but a cut-out photo: people want that without a background. */
+const isBareCutout = ({ elements: [el, ...rest], background }: Page) =>
+  !rest.length && el?.type === 'image' && !!el.cutoutSrc && background === '#ffffff';
+
 export function ExportModal({ onClose }: { onClose: () => void }) {
   const doc = useEditor((s) => s.doc)!;
   const page = useEditor(activePage)!;
   const [format, setFormat] = useState<ExportFormat>('png');
   const [scale, setScale] = useState(2);
-  const [transparent, setTransparent] = useState(false);
+  const [transparent, setTransparent] = useState(() => isBareCutout(page));
   const [jpgQuality, setJpgQuality] = useState(0.92);
   const [includeBleed, setIncludeBleed] = useState(false);
   const [pageScope, setPageScope] = useState<'current' | 'all'>('current');

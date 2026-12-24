@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Badge } from '@/components/Badge';
+import { PhotoCutoutCard } from '@/components/PhotoCutoutCard';
 import { PresetCard } from '@/components/PresetCard';
 import { useEditor } from '@/editor/store';
 import { createDoc } from '@/model/factory';
@@ -45,7 +46,7 @@ function Home({ sw, onSelectPreset }: HomeProps) {
     <div className="flex min-h-full flex-col">
       <header className="flex items-center justify-between border-b border-ink-800 px-6 py-3">
         <div className="flex items-center gap-2.5">
-          <img src="/favicon.svg" alt="" className="size-7" />
+          <img src="favicon.svg" alt="" className="size-7" />
           <span className="text-lg font-semibold tracking-tight">Atelier</span>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2" data-testid="status">
@@ -93,6 +94,8 @@ function Home({ sw, onSelectPreset }: HomeProps) {
 
         <RecentDesigns />
 
+        <PhotoCutoutCard />
+
         <section>
           <h2 className="mb-4 text-lg font-semibold">Start from a template</h2>
           <TemplateGallery
@@ -105,7 +108,7 @@ function Home({ sw, onSelectPreset }: HomeProps) {
       <footer className="flex justify-between border-t border-ink-800 px-6 py-3 text-xs text-ink-400">
         <span>
           Free and open source (AGPL-3.0). No accounts, no cloud, no tracking.{' '}
-          <a href="/licenses.txt" className="underline hover:text-white">
+          <a href="licenses.txt" className="underline hover:text-white">
             Licenses
           </a>
         </span>
