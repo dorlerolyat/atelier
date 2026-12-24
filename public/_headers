@@ -1,0 +1,5 @@
+# For Cloudflare Pages and Netlify. Makes background removal fast from the very first visit;
+# on other hosts the service worker adds these headers from the second visit on.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp

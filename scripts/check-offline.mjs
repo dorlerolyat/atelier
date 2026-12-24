@@ -36,6 +36,7 @@ const ALLOWED_HOSTS = new Set([
 
 /** Exact URLs that are inert strings. Prefer this over allowing whole hosts. */
 const ALLOWED_URLS = new Set([
+  'https://web.dev/cross-origin-isolation-guide/', // help link in an ONNX Runtime warning
   'https://tailwindcss.com', // license banner comment in generated CSS
   'https://bit.ly/wb-precache', // Workbox precache error-message doc link
   'https://bit.ly/3cXEKWf', // Fabric.js error link

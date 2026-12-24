@@ -8,9 +8,10 @@
   "scripts": {
     "licenses": "node scripts/third-party.mjs",
     "fonts": "node scripts/build-fonts.mjs",
-    "predev": "npm run fonts",
+    "model": "node scripts/fetch-model.mjs",
+    "predev": "npm run fonts && npm run model",
     "dev": "vite",
-    "prebuild": "npm run fonts",
+    "prebuild": "npm run fonts && npm run model",
     "build": "tsc -b && vite build && node scripts/check-offline.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b",
@@ -31,6 +32,7 @@
     "lucide-react": "^1.96.0",
     "mammoth": "^1.13.0",
     "marked": "^18.0.14",
+    "onnxruntime-web": "^1.31.1",
     "pdfjs-dist": "^6.4.299",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
@@ -101,6 +103,8 @@
     "vite": "^8.3.2",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.0.3",
+    "workbox-precaching": "^7.4.1",
+    "workbox-routing": "^7.4.1",
     "workbox-window": "^7.4.1"
   }
 }

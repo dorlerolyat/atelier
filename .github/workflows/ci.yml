@@ -2,8 +2,6 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
-  pull_request:
 
 jobs:
   build:
@@ -15,6 +13,10 @@ jobs:
           node-version: lts/*
           cache: npm
       - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: public/models
+          key: model-${{ hashFiles('scripts/fetch-model.mjs', 'scripts/lib/shrink-onnx.mjs') }}
       - run: npm run lint
       - run: npm run format:check
       - run: npm test

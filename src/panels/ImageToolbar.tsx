@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Ban, Check, Crop, Shapes } from 'lucide-react';
+import { CutoutControls } from './CutoutControls';
 import { Popover, Slider, toolButton } from '@/components/Popover';
 import { ShapeGlyph } from '@/components/ShapeGlyph';
 import { controllerRef } from '@/editor/CanvasController';
@@ -97,6 +98,7 @@ export function ImageToolbar({ element }: ImageToolbarProps) {
 
   return (
     <div className="flex items-center gap-2 text-xs select-none">
+      {element.src && <CutoutControls element={element} />}
       {element.src && !element.locked && (
         <button
           type="button"

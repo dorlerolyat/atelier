@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -65,18 +65,23 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
-        // Precache everything the app needs to run offline, including bundled assets.
-        globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff,json,wasm}'],
+      strategies: 'injectManifest',
+      srcDir: 'src/sw',
+      filename: 'sw.ts',
+      injectManifest: {
+        // Everything the app needs to run offline. The background-removal runtime (.wasm)
+        // and model are large, so they are fetched and cached the first time they're used.
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,jpg,webp,woff,json}'],
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
-        navigateFallback: 'index.html',
-        cleanupOutdatedCaches: true,
       },
     }),
   ],
   resolve: {
+    // Load the ONNX runtime from separate files instead of a copy inside our worker.
+    conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
+  worker: { format: 'es' },
   build: {
     target: 'es2022',
     sourcemap: true,

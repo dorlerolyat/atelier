@@ -23,6 +23,14 @@ for (const [path, meta] of Object.entries(lock)) {
   const file = readdirSync(path).find((f) => /^(licen[sc]e|copying)/i.test(f));
   rows.push({ name, version: pkg.version, license, isFont, text: file ? readFileSync(`${path}/${file}`, 'utf8') : '' });
 }
+// Not an npm package: downloaded and converted by scripts/fetch-model.mjs.
+rows.push({
+  name: 'BiRefNet_lite (background-removal model, weights stored in 8 bits)',
+  version: '7838f1c',
+  license: 'MIT',
+  isFont: false,
+  text: readFileSync('licenses/BiRefNet.txt', 'utf8'),
+});
 if (problems.length) {
   console.error('third-party: licenses that need a decision:\n  ' + problems.join('\n  '));
   process.exit(1);

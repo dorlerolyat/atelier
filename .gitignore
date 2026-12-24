@@ -8,3 +8,6 @@ test-results
 *.log
 /packs/out
 /src/generated
+
+# Background-removal model, prepared by scripts/fetch-model.mjs
+public/models/
